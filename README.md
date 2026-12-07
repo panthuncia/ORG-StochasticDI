@@ -19,11 +19,13 @@ reflects, which lights may reach a point, and how to trace a visibility ray.
 
 ## What the host gives
 
+**Each frame's `stochastic::Frame`**, carried in the frame's host data (`ORGModuleServices/Modules/HostFrame.h`: the host
+makes it once, when it makes the host data). It holds the render size, frame number, primary camera and per-frame toggles
+(guiding, guide normalization, mixture and visibility-gradient confidence, samples per pixel).
+
 Through `stochastic::Options`:
 
 - `host`: a module host. The passes declare their pipelines through its `IModulePipelineService`.
-- `frameSource`: each frame's `stochastic::Frame`, which holds the render size, frame number, primary camera and per-frame
-  toggles (guiding, guide normalization, mixture and visibility-gradient confidence, samples per pixel).
 - `renderSize`: the resolution the resources are made at. It is read at each graph build.
 - `insertPoint`: where the passes go. BasicRenderer places them before its deferred shading pass, which adds the output.
 - `reference`, `accumulate`, `denoise`, `downsample`, `samplesPerPixel`: fixed per extension. Changing one means making a new

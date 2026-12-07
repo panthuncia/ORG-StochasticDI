@@ -40,7 +40,7 @@ struct Shared {
     bool reference = false;
 
     std::shared_ptr<const Frame> ReadFrame(const org::IHostExecutionData* hostData) const {
-        return options.frameSource->ReadFrame(hostData);
+        return stochastic::ReadFrame(hostData);
     }
 
     // The module's kernels are named under its shader root. Shader model 6.10 for the kernels that include the host's
@@ -699,7 +699,6 @@ public:
         if (!m_options.host) throw std::invalid_argument("stochastic::MakeExtension: no module host");
         m_pipelines = m_options.host->GetService<org::modules::IModulePipelineService>();
         if (!m_pipelines) throw std::invalid_argument("stochastic::MakeExtension: the host offers no pipeline service");
-        if (!m_options.frameSource) throw std::invalid_argument("stochastic::MakeExtension: no frame source");
         if (!m_options.renderSize) throw std::invalid_argument("stochastic::MakeExtension: no render size");
     }
 

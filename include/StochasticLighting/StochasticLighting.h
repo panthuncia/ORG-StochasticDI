@@ -21,16 +21,18 @@
 #include <span>
 #include <string_view>
 
+#include <ORGModuleServices/Modules/HostFrame.h>
 #include <ORGModuleServices/Modules/SceneContracts.h>
 
 #include "Render/RenderGraph/RenderGraphExtension.h"
 
-namespace org { class RenderPassBuilder; using PassBuilder = RenderPassBuilder; struct IHostExecutionData; }
+namespace org { class RenderPassBuilder; using PassBuilder = RenderPassBuilder; }
 namespace org::modules { class IModuleHost; }
 
 namespace stochastic {
 
-// What the passes read of the host each frame.
+// What the passes read of the host each frame: the host makes one per frame, when it makes the frame's host data, and carries it there
+// (ORGModuleServices/Modules/HostFrame.h: its IHostExecutionData answers Get<std::shared_ptr<const stochastic::Frame>>()).
 struct Frame {
     uint32_t width = 0, height = 0;        // the render resolution: every input and output is this size
     uint64_t frameNumber = 0;              // increments by one per frame: random sequences and history parity follow it
@@ -48,13 +50,10 @@ struct Frame {
     uint32_t samplesPerPixel = 2;     // lights drawn per sampled pixel (1 to kMaxSamplesPerPixel; doubled at downsample 2)
 };
 
-// The host's frame. hostData is the update context's host data. Any thread.
-class IFrameSource {
-public:
-    virtual ~IFrameSource() = default;
-    // Null when hostData carries no frame.
-    virtual std::shared_ptr<const Frame> ReadFrame(const org::IHostExecutionData* hostData) const = 0;
-};
+// The frame an update, preparation or execution context's host data carries; null when there is none. Any thread.
+inline std::shared_ptr<const Frame> ReadFrame(const org::IHostExecutionData* hostData) {
+    return org::modules::ReadHostFrame<Frame>(hostData);
+}
 
 inline constexpr uint32_t kMaxSamplesPerPixel = 4;
 // Root constants the module reserves for the visibility implementation (stochastic.visibility.v1 reads them as
@@ -64,8 +63,6 @@ inline constexpr uint32_t kHostRootValues = 4;
 struct Options {
     // Required. The host's module services: the passes declare their pipelines through its IModulePipelineService.
     org::modules::IModuleHost* host = nullptr;
-    // Required. The frame (Frame) each pass reads in its update.
-    std::shared_ptr<const IFrameSource> frameSource;
     // Required. The render resolution {width, height} the resources are made at, read at each graph build (a change of it
     // must rebuild the graph). Every Frame's width and height must equal it.
     std::function<std::array<uint32_t, 2>()> renderSize;
