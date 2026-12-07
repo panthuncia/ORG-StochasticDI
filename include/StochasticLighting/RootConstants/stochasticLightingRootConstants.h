@@ -36,7 +36,7 @@
 #define STOCHASTIC_ROOT_SIGNATURE_SRV 32         // SRV: the light-mixture signature (temporal pass)
 #define STOCHASTIC_ROOT_MIXTURE 33               // UAV pair (33, 34): the mixture the history was made under
 #define STOCHASTIC_ROOT_FRAME 35                 // CBV: StochasticFrameConstants
-// Slots 44-47 are the host's (Options::visibilityRootValues): stochastic.visibility.v1 reads them as STOCHASTIC_HOST_ROOT0..3.
+// Slots 44-47 are the host's (Options::visibilityRootValues): stochastic.visibility reads them as STOCHASTIC_HOST_ROOT0..3.
 #define STOCHASTIC_ROOT_HOST_FIRST 44
 
 #ifdef __cplusplus

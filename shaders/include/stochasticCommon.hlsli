@@ -12,9 +12,9 @@
 // emitter, so a lit, unoccluded surface matches the host's unshadowed light exactly.
 //
 // A kernel defines what it needs of the host before including this:
-//   STOCHASTIC_USES_LIGHTS      stochastic.lights.v1      (StochasticHost/stochastic_lights.hlsli)
-//   STOCHASTIC_USES_SURFACE     stochastic.surface.v1     (StochasticHost/stochastic_surface.hlsli; implies lights)
-//   STOCHASTIC_USES_VISIBILITY  stochastic.visibility.v1  (StochasticHost/stochastic_visibility.hlsli; implies lights)
+//   STOCHASTIC_USES_LIGHTS      stochastic.lights      (StochasticHost/stochastic_lights.hlsli)
+//   STOCHASTIC_USES_SURFACE     stochastic.surface     (StochasticHost/stochastic_surface.hlsli; implies lights)
+//   STOCHASTIC_USES_VISIBILITY  stochastic.visibility  (StochasticHost/stochastic_visibility.hlsli; implies lights)
 
 #include "ORGModuleServices/Modules/orgModuleAbi.hlsli"
 #include "StochasticShaders/RootConstants/stochasticLightingRootConstants.h"
@@ -128,7 +128,7 @@ float StochasticPixelConeSpread(OrgCamera camera, float screenHeight)
     return 2.0f / max(abs(camera.projection[1][1]) * screenHeight, 1e-3f);
 }
 
-// ---- Lights' shapes (stochastic.lights.v1's StochasticHostLightShape) and the shadow rays toward them.
+// ---- Lights' shapes (stochastic.lights's StochasticHostLightShape) and the shadow rays toward them.
 
 #define STOCHASTIC_LIGHT_POINT 0u        // a sphere of sourceRadius at position (a spot light too: its cone is in its contribution)
 #define STOCHASTIC_LIGHT_DIRECTIONAL 1u  // a disc of halfAngle radians around direction, seen from everywhere

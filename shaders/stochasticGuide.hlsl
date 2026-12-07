@@ -115,7 +115,7 @@ float3 StochasticGuideGeometricNormal(uint2 pixel, float3 shadingNormal)
 #define GUIDE_SIGNATURE_MEASURE STOCHASTIC_GUIDE_SIGNATURE_LOBES
 #endif
 
-// The guide's per-light term is the host's (stochastic.surface.v1, StochasticHostEvaluateLightGuide): its full contribution, or
+// The guide's per-light term is the host's (stochastic.surface, StochasticHostEvaluateLightGuide): its full contribution, or
 // a cheaper term (fast) where the host says it matches the full one for this surface (StochasticHostGuideFast). Any
 // deterministic positive guide keeps the stationary mean (the ratio of sums is S / G times G); one whose pixel-scale structure
 // is not the light's (without Fresnel, say) biases it.
@@ -695,7 +695,7 @@ void StochasticGuideCS(uint3 id : SV_DispatchThreadID, uint3 threadId : SV_Group
     if (active)
     {
 #if STOCHASTIC_GUIDE_FRAGMENT_ALBEDO
-        // The host's albedos equal the DiffuseAlbedo and SpecularAlbedo inputs at this pixel (stochastic.surface.v1).
+        // The host's albedos equal the DiffuseAlbedo and SpecularAlbedo inputs at this pixel (stochastic.surface).
         StochasticHostSurfaceAlbedo(surface.host, diffuseAlbedo, specularAlbedo);
         diffuseAlbedo = max(diffuseAlbedo, STOCHASTIC_DEMODULATION_FLOOR);
         specularAlbedo = max(specularAlbedo, STOCHASTIC_DEMODULATION_FLOOR);

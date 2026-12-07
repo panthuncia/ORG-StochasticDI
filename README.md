@@ -41,9 +41,9 @@ Through three HLSL interfaces, resolved at compile time from the host's shader i
 
 | File | Interface | What it provides |
 |---|---|---|
-| `StochasticHost/stochastic_lights.hlsli` | `stochastic.lights.v1` | The light record type, its load, key, shape and incident radiance; a point or spot light's falloff and its derivative (the guide's far field); the candidate lights for a pixel and view depth (a run and its key, typically a light-grid froxel); a scan of directional lights. |
-| `StochasticHost/stochastic_surface.hlsli` | `stochastic.surface.v1` | The primary surface at a pixel (from the module's reconstructed position); its normal and albedo; a light's unshadowed diffuse and specular contribution; selection's cheap importance; the guide's terms. |
-| `StochasticHost/stochastic_visibility.hlsli` | `stochastic.visibility.v1` | `StochasticHostTraceVisibility(RayDesc, coneSpread)`: true where the ray is unoccluded. |
+| `StochasticHost/stochastic_lights.hlsli` | `stochastic.lights` | The light record type, its load, key, shape and incident radiance; a point or spot light's falloff and its derivative (the guide's far field); the candidate lights for a pixel and view depth (a run and its key, typically a light-grid froxel); a scan of directional lights. |
+| `StochasticHost/stochastic_surface.hlsli` | `stochastic.surface` | The primary surface at a pixel (from the module's reconstructed position); its normal and albedo; a light's unshadowed diffuse and specular contribution; selection's cheap importance; the guide's terms. |
+| `StochasticHost/stochastic_visibility.hlsli` | `stochastic.visibility` | `StochasticHostTraceVisibility(RayDesc, coneSpread)`: true where the ray is unoccluded. |
 
 A kernel includes only the interfaces it uses: `STOCHASTIC_USES_LIGHTS`, `STOCHASTIC_USES_SURFACE` or `STOCHASTIC_USES_VISIBILITY`
 before `include/stochasticCommon.hlsli`. That header documents each function's contract. BasicRenderer's implementations, in

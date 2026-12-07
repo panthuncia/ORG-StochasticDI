@@ -378,7 +378,7 @@ void StochasticSelectCS(uint3 id : SV_DispatchThreadID, uint3 groupId : SV_Group
         const bool takeAll = drawCount == clusterCount;
 
         // ---- Directional lights. They are among every pixel's candidates, but a bounded draw takes only some of the candidates,
-        // so they are taken from the host's directional scan (stochastic.lights.v1).
+        // so they are taken from the host's directional scan (stochastic.lights).
         if (!takeAll)
         {
             const uint scanCount = StochasticHostDirectionalScanCount();

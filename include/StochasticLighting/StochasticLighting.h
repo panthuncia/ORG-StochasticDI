@@ -8,9 +8,9 @@
 // The module owns the estimator and the denoiser. The host owns what a light is, what a surface is, how light reflects, which
 // lights may reach a point and how to trace a visibility ray. It gives those through three HLSL interfaces, resolved at compile
 // time from its shader include path (README.md):
-//   StochasticHost/stochastic_surface.hlsli     stochastic.surface.v1     the surface at a pixel, a light's unshadowed contribution
-//   StochasticHost/stochastic_lights.hlsli      stochastic.lights.v1      light records and shapes, candidate lights, directional lights
-//   StochasticHost/stochastic_visibility.hlsli  stochastic.visibility.v1  one shadow ray
+//   StochasticHost/stochastic_surface.hlsli     stochastic.surface     the surface at a pixel, a light's unshadowed contribution
+//   StochasticHost/stochastic_lights.hlsli      stochastic.lights      light records and shapes, candidate lights, directional lights
+//   StochasticHost/stochastic_visibility.hlsli  stochastic.visibility  one shadow ray
 // and through the C++ below: the passes' declarations of what those implementations read, root values for the visibility
 // implementation, a posted Frame, and the named inputs (in::) the host binds to its own resources (org::ModuleBindings).
 
@@ -64,7 +64,7 @@ inline std::shared_ptr<const Frame> ReadFrame(const org::IHostExecutionData* hos
 }
 
 inline constexpr uint32_t kMaxSamplesPerPixel = 4;
-// Root constants the module reserves for the visibility implementation (stochastic.visibility.v1 reads them as
+// Root constants the module reserves for the visibility implementation (stochastic.visibility reads them as
 // STOCHASTIC_HOST_ROOT0..3): BasicRenderer puts its ray tracing scene's descriptors there.
 inline constexpr uint32_t kHostRootValues = 4;
 
@@ -89,9 +89,9 @@ struct Options {
     uint32_t samplesPerPixel = 2;  // at downsample 1, the most samples Frame::samplesPerPixel may ask for (it sizes buffers)
 
     // What the host's interface implementations read, declared on every pass that calls them. The host's HLSL and these change
-    // together, which keeps "every name a shader reads is declared". declareSurface: stochastic.surface.v1, on the guide,
-    // selection and the reference. declareLights: stochastic.lights.v1, on the guide, selection, the trace, shading and the
-    // reference. declareVisibility: stochastic.visibility.v1 (with what its hits read: alpha-tested materials, say), on the
+    // together, which keeps "every name a shader reads is declared". declareSurface: stochastic.surface, on the guide,
+    // selection and the reference. declareLights: stochastic.lights, on the guide, selection, the trace, shading and the
+    // reference. declareVisibility: stochastic.visibility (with what its hits read: alpha-tested materials, say), on the
     // trace and the reference.
     std::function<void(org::PassBuilder&)> declareSurface, declareLights, declareVisibility;
     // Root values for the visibility implementation, written into STOCHASTIC_HOST_ROOT0..3 of the trace and the reference. Read
@@ -114,7 +114,7 @@ namespace in {
     // RGBA: the shading normal (world space, xyz, need not be unit) and perceptual roughness (w).
     inline constexpr std::string_view NormalRoughness = "StochasticIn::NormalRoughness";
     // RGB: what the denoiser divides diffuse and specular light by and multiplies back (the host's diffuse albedo and specular
-    // reflectance at normal incidence; must agree with stochastic.surface.v1's StochasticHostSurfaceAlbedo).
+    // reflectance at normal incidence; must agree with stochastic.surface's StochasticHostSurfaceAlbedo).
     inline constexpr std::string_view DiffuseAlbedo = "StochasticIn::DiffuseAlbedo";
     inline constexpr std::string_view SpecularAlbedo = "StochasticIn::SpecularAlbedo";
     // RGBA16F, written: the shadowed direct light, diffuse and specular, at render resolution. The host adds them.
