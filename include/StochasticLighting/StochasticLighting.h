@@ -8,14 +8,15 @@
 // The module owns the estimator and the denoiser. The host owns what a light is, what a surface is, how light reflects, which
 // lights may reach a point and how to trace a visibility ray. It gives those through three HLSL interfaces, resolved at compile
 // time from its shader include path (README.md):
-//   host/stochastic_surface.hlsli     stochastic.surface.v1     the surface at a pixel, a light's unshadowed contribution
-//   host/stochastic_lights.hlsli      stochastic.lights.v1      light records and shapes, candidate lights, directional lights
-//   host/stochastic_visibility.hlsli  stochastic.visibility.v1  one shadow ray
+//   StochasticHost/stochastic_surface.hlsli     stochastic.surface.v1     the surface at a pixel, a light's unshadowed contribution
+//   StochasticHost/stochastic_lights.hlsli      stochastic.lights.v1      light records and shapes, candidate lights, directional lights
+//   StochasticHost/stochastic_visibility.hlsli  stochastic.visibility.v1  one shadow ray
 // and through the C++ below: the passes' declarations of what those implementations read, root values for the visibility
 // implementation, a posted Frame, and the named inputs (in::) the host binds to its own resources (org::ModuleBindings).
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <span>
@@ -30,6 +31,13 @@ namespace org { class RenderPassBuilder; using PassBuilder = RenderPassBuilder; 
 namespace org::modules { class IModuleHost; }
 
 namespace stochastic {
+
+// The prefix the module's shaders are named and included under: its shader root.
+inline constexpr std::string_view kShaderPrefix = "StochasticShaders/";
+// The prefix of the host's implementations of the module's HLSL interfaces (stochastic_lights.hlsli, stochastic_surface.hlsli,
+// stochastic_visibility.hlsli): the module's shaders include them under it, and the host registers it for the folder its
+// implementations are in.
+inline constexpr std::string_view kHostShaderPrefix = "StochasticHost/";
 
 // What the passes read of the host each frame: the host makes one per frame, when it makes the frame's host data, and carries it there
 // (ORGModuleServices/Modules/HostFrame.h: its IHostExecutionData answers Get<std::shared_ptr<const stochastic::Frame>>()).
@@ -63,6 +71,9 @@ inline constexpr uint32_t kHostRootValues = 4;
 struct Options {
     // Required. The host's module services: the passes declare their pipelines through its IModulePipelineService.
     org::modules::IModuleHost* host = nullptr;
+    // The folder the host staged the module's shaders in (stochastic_stage_module_shaders), which the module registers as its shader root (kShaderPrefix)
+    // with the host's pipeline service. Empty: the host registered the root itself.
+    std::filesystem::path shaderDirectory;
     // Required. The render resolution {width, height} the resources are made at, read at each graph build (a change of it
     // must rebuild the graph). Every Frame's width and height must equal it.
     std::function<std::array<uint32_t, 2>()> renderSize;

@@ -12,9 +12,9 @@
 // emitter, so a lit, unoccluded surface matches the host's unshadowed light exactly.
 //
 // A kernel defines what it needs of the host before including this:
-//   STOCHASTIC_USES_LIGHTS      stochastic.lights.v1      (host/stochastic_lights.hlsli)
-//   STOCHASTIC_USES_SURFACE     stochastic.surface.v1     (host/stochastic_surface.hlsli; implies lights)
-//   STOCHASTIC_USES_VISIBILITY  stochastic.visibility.v1  (host/stochastic_visibility.hlsli; implies lights)
+//   STOCHASTIC_USES_LIGHTS      stochastic.lights.v1      (StochasticHost/stochastic_lights.hlsli)
+//   STOCHASTIC_USES_SURFACE     stochastic.surface.v1     (StochasticHost/stochastic_surface.hlsli; implies lights)
+//   STOCHASTIC_USES_VISIBILITY  stochastic.visibility.v1  (StochasticHost/stochastic_visibility.hlsli; implies lights)
 
 #include "ORGModuleServices/Modules/orgModuleAbi.hlsli"
 #include "StochasticShaders/RootConstants/stochasticLightingRootConstants.h"
@@ -283,7 +283,7 @@ uint StochasticQuadrantOf(float2 u)
 #endif
 
 #ifdef STOCHASTIC_USES_LIGHTS
-#include "host/stochastic_lights.hlsli"
+#include "StochasticHost/stochastic_lights.hlsli"
 
 StochasticHostLight StochasticLoadLight(uint lightIndex)
 {
@@ -292,7 +292,7 @@ StochasticHostLight StochasticLoadLight(uint lightIndex)
 #endif
 
 #ifdef STOCHASTIC_USES_SURFACE
-#include "host/stochastic_surface.hlsli"
+#include "StochasticHost/stochastic_surface.hlsli"
 
 struct StochasticSurface
 {
@@ -364,7 +364,7 @@ bool StochasticLightShadowRay(StochasticHostLight light, StochasticSurface surfa
 #endif
 
 #ifdef STOCHASTIC_USES_VISIBILITY
-#include "host/stochastic_visibility.hlsli"
+#include "StochasticHost/stochastic_visibility.hlsli"
 
 // Whether one shadow ray reaches the light. 1 visible, 0 occluded.
 float StochasticTraceShadowRay(RayDesc ray)

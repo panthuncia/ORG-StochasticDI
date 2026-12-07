@@ -4,7 +4,7 @@
 # Target ORGStochasticLighting::StochasticLighting: stochastic::MakeExtension (StochasticLighting/StochasticLighting.h) adds the
 # guide, the estimator's selection, trace and shading (or the brute-force reference) and the denoiser. Its C++ includes
 # OpenRenderGraph, ORGModuleServices and its own headers; its shaders include each other, the module ABI (ORGModuleServices/)
-# and the host's three interface implementations (host/stochastic_*.hlsli, on the host's include path).
+# and the host's three interface implementations (StochasticHost/stochastic_*.hlsli, on the host's include path).
 cmake_minimum_required(VERSION 3.21)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)

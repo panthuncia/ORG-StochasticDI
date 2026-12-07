@@ -699,6 +699,7 @@ public:
         if (!m_options.host) throw std::invalid_argument("stochastic::MakeExtension: no module host");
         m_pipelines = m_options.host->GetService<org::modules::IModulePipelineService>();
         if (!m_pipelines) throw std::invalid_argument("stochastic::MakeExtension: the host offers no pipeline service");
+        org::modules::RegisterModuleShaderRoot(*m_pipelines, kShaderPrefix, m_options.shaderDirectory, { "stochastic::", "StochasticIn::" });
         if (!m_options.renderSize) throw std::invalid_argument("stochastic::MakeExtension: no render size");
     }
 

@@ -41,13 +41,13 @@ Through three HLSL interfaces, resolved at compile time from the host's shader i
 
 | File | Interface | What it provides |
 |---|---|---|
-| `host/stochastic_lights.hlsli` | `stochastic.lights.v1` | The light record type, its load, key, shape and incident radiance; a point or spot light's falloff and its derivative (the guide's far field); the candidate lights for a pixel and view depth (a run and its key, typically a light-grid froxel); a scan of directional lights. |
-| `host/stochastic_surface.hlsli` | `stochastic.surface.v1` | The primary surface at a pixel (from the module's reconstructed position); its normal and albedo; a light's unshadowed diffuse and specular contribution; selection's cheap importance; the guide's terms. |
-| `host/stochastic_visibility.hlsli` | `stochastic.visibility.v1` | `StochasticHostTraceVisibility(RayDesc, coneSpread)`: true where the ray is unoccluded. |
+| `StochasticHost/stochastic_lights.hlsli` | `stochastic.lights.v1` | The light record type, its load, key, shape and incident radiance; a point or spot light's falloff and its derivative (the guide's far field); the candidate lights for a pixel and view depth (a run and its key, typically a light-grid froxel); a scan of directional lights. |
+| `StochasticHost/stochastic_surface.hlsli` | `stochastic.surface.v1` | The primary surface at a pixel (from the module's reconstructed position); its normal and albedo; a light's unshadowed diffuse and specular contribution; selection's cheap importance; the guide's terms. |
+| `StochasticHost/stochastic_visibility.hlsli` | `stochastic.visibility.v1` | `StochasticHostTraceVisibility(RayDesc, coneSpread)`: true where the ray is unoccluded. |
 
 A kernel includes only the interfaces it uses: `STOCHASTIC_USES_LIGHTS`, `STOCHASTIC_USES_SURFACE` or `STOCHASTIC_USES_VISIBILITY`
 before `include/stochasticCommon.hlsli`. That header documents each function's contract. BasicRenderer's implementations, in
-`BasicRenderer/shaders/host/stochastic_*.hlsli` (its canonical surface and OpenPBR light loop, its `LightInfo` table and light grid,
+`BasicRenderer/shaders/host/stochastic/stochastic_*.hlsli` (its canonical surface and OpenPBR light loop, its `LightInfo` table and light grid,
 CLod's ray tracing scene), are a worked example.
 
 The shading convention is Unreal's MegaLights. A light's contribution is its unshadowed contribution times the visibility of one
@@ -57,7 +57,9 @@ unoccluded surface matches the host's unshadowed light exactly.
 ## Shaders
 
 The host compiles the shaders at run time. `stochastic_stage_module_shaders(<target> <dir>)` stages them into `<dir>`, which the
-host registers as the `StochasticShaders/` include prefix:
+module registers as its shader root, the `StochasticShaders/` include prefix (`stochastic::kShaderPrefix`), when the host passes
+`<dir>` as `Options::shaderDirectory`. The host registers `StochasticHost/` (`stochastic::kHostShaderPrefix`) for its
+implementations of the three interfaces. The staged layout:
 
 - `<dir>/`: the kernels (`stochasticSelect.hlsl`, `stochasticTrace.hlsl`, `stochasticShade.hlsl`, `stochasticReference.hlsl`,
   `stochasticGuide.hlsl`, `stochasticDenoise.hlsl`).
