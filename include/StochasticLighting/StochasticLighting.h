@@ -1,0 +1,123 @@
+#pragma once
+
+// Stochastic direct lighting for OpenRenderGraph hosts (MegaLights-style): per pixel, a few lights drawn by importance from the
+// host's candidate lights (guided by last frame's visible lights), one shadow ray each, shaded through the host's own BRDF; a
+// guide (the unshadowed light) and a temporal and spatial denoiser that accumulates the noisy light over the guide. A brute-force
+// reference (every candidate, averaged over frames) checks the estimator.
+//
+// The module owns the estimator and the denoiser. The host owns what a light is, what a surface is, how light reflects, which
+// lights may reach a point and how to trace a visibility ray. It gives those through three HLSL interfaces, resolved at compile
+// time from its shader include path (README.md):
+//   host/stochastic_surface.hlsli     stochastic.surface.v1     the surface at a pixel, a light's unshadowed contribution
+//   host/stochastic_lights.hlsli      stochastic.lights.v1      light records and shapes, candidate lights, directional lights
+//   host/stochastic_visibility.hlsli  stochastic.visibility.v1  one shadow ray
+// and through the C++ below: the passes' declarations of what those implementations read, root values for the visibility
+// implementation, a posted Frame, and the named inputs (in::) the host binds to its own resources (org::ModuleBindings).
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <span>
+#include <string_view>
+
+#include <ORGModuleServices/Modules/SceneContracts.h>
+
+#include "Render/RenderGraph/RenderGraphExtension.h"
+
+namespace org { class RenderPassBuilder; using PassBuilder = RenderPassBuilder; struct IHostExecutionData; }
+namespace org::modules { class IModuleHost; }
+
+namespace stochastic {
+
+// What the passes read of the host each frame.
+struct Frame {
+    uint32_t width = 0, height = 0;        // the render resolution: every input and output is this size
+    uint64_t frameNumber = 0;              // increments by one per frame: random sequences and history parity follow it
+    org::modules::scene::Camera camera{};  // the primary camera (positions are rebuilt from linear depth through it)
+    // The host's staged-recording run (a recording made ahead for a new graph's run stagedRun, whose history is valid from its
+    // second run on); UINT32_MAX in a frame.
+    uint32_t stagedRun = UINT32_MAX;
+
+    // Per frame. Off by default where the host has no opinion.
+    bool guiding = true;              // guide selection by last frame's per-tile visible lights
+    bool normalize = true;            // with the denoiser: accumulate the noisy light over the guide (guide-normalized)
+    bool paired = false;              // with normalize: the paired shadowed / unshadowed ratio (needs the exact guide)
+    bool mixtureConfidence = true;    // with normalize: shorten the history where the light mixture changed
+    bool visibilityGradient = true;   // with normalize: shorten the history where a light's visibility changed
+    uint32_t samplesPerPixel = 2;     // lights drawn per sampled pixel (1 to kMaxSamplesPerPixel; doubled at downsample 2)
+};
+
+// The host's frame. hostData is the update context's host data. Any thread.
+class IFrameSource {
+public:
+    virtual ~IFrameSource() = default;
+    // Null when hostData carries no frame.
+    virtual std::shared_ptr<const Frame> ReadFrame(const org::IHostExecutionData* hostData) const = 0;
+};
+
+inline constexpr uint32_t kMaxSamplesPerPixel = 4;
+// Root constants the module reserves for the visibility implementation (stochastic.visibility.v1 reads them as
+// STOCHASTIC_HOST_ROOT0..3): BasicRenderer puts its ray tracing scene's descriptors there.
+inline constexpr uint32_t kHostRootValues = 4;
+
+struct Options {
+    // Required. The host's module services: the passes declare their pipelines through its IModulePipelineService.
+    org::modules::IModuleHost* host = nullptr;
+    // Required. The frame (Frame) each pass reads in its update.
+    std::shared_ptr<const IFrameSource> frameSource;
+    // Required. The render resolution {width, height} the resources are made at, read at each graph build (a change of it
+    // must rebuild the graph). Every Frame's width and height must equal it.
+    std::function<std::array<uint32_t, 2>()> renderSize;
+    // Where the passes go, in order (BasicRenderer: before its deferred shading pass, which adds the output).
+    org::ExternalInsertPoint insertPoint;
+    std::string techniquePath = "Lighting::Stochastic";
+
+    // Fixed per extension (a change makes a new one).
+    bool reference = false;      // the brute-force reference in place of the estimator (full resolution, averaged over frames)
+    bool accumulate = false;     // the estimator keeps a running average while nothing changes, to compare with the reference
+    bool denoise = true;         // the guide and the denoiser (not with the reference or accumulation)
+    uint32_t downsample = 2;     // 2: one sampled pixel per 2x2 block a frame; 1: every pixel. The reference is always 1.
+    uint32_t samplesPerPixel = 2;  // at downsample 1, the most samples Frame::samplesPerPixel may ask for (it sizes buffers)
+
+    // What the host's interface implementations read, declared on every pass that calls them. The host's HLSL and these change
+    // together, which keeps "every name a shader reads is declared". declareSurface: stochastic.surface.v1, on the guide,
+    // selection and the reference. declareLights: stochastic.lights.v1, on the guide, selection, the trace, shading and the
+    // reference. declareVisibility: stochastic.visibility.v1 (with what its hits read: alpha-tested materials, say), on the
+    // trace and the reference.
+    std::function<void(org::PassBuilder&)> declareSurface, declareLights, declareVisibility;
+    // Root values for the visibility implementation, written into STOCHASTIC_HOST_ROOT0..3 of the trace and the reference. Read
+    // at preparation; a change of them records the passes again.
+    std::function<void(std::span<uint32_t, kHostRootValues>)> visibilityRootValues;
+    // Whether the scene changed in a way that restarts a running average (accumulate, reference): any value change restarts it.
+    // The camera is the module's own concern. Called once per frame, only while averaging.
+    std::function<uint64_t(const org::IHostExecutionData*)> sceneRevision;
+};
+
+std::unique_ptr<org::IRenderGraphExtension> MakeExtension(Options options);
+
+// The host resources the module imports, by logical name: the host binds each to its own resource, and the module's shaders
+// read them by the same name (ResourceDescriptorIndex(StochasticIn::LinearDepth)).
+namespace in {
+    // R32 float: the view-space depth of the primary surface (distance along -Z), 0x7F7FFFFF (FLT_MAX) where there is none. Mip 0.
+    inline constexpr std::string_view LinearDepth = "StochasticIn::LinearDepth";
+    // RG float: screen motion in NDC, current minus previous.
+    inline constexpr std::string_view Motion = "StochasticIn::Motion";
+    // RGBA: the shading normal (world space, xyz, need not be unit) and perceptual roughness (w).
+    inline constexpr std::string_view NormalRoughness = "StochasticIn::NormalRoughness";
+    // RGB: what the denoiser divides diffuse and specular light by and multiplies back (the host's diffuse albedo and specular
+    // reflectance at normal incidence; must agree with stochastic.surface.v1's StochasticHostSurfaceAlbedo).
+    inline constexpr std::string_view DiffuseAlbedo = "StochasticIn::DiffuseAlbedo";
+    inline constexpr std::string_view SpecularAlbedo = "StochasticIn::SpecularAlbedo";
+    // RGBA16F, written: the shadowed direct light, diffuse and specular, at render resolution. The host adds them.
+    inline constexpr std::string_view Diffuse = "StochasticIn::Diffuse";
+    inline constexpr std::string_view Specular = "StochasticIn::Specular";
+} // namespace in
+
+// The module's own resources a host may look up in a built graph (captures, diagnostics).
+namespace res {
+    // With the denoiser: the guide, R32G32 float, the demodulated unshadowed diffuse (r) and specular (g) luminance.
+    inline constexpr std::string_view Guide = "Stochastic::Guide";
+} // namespace res
+
+} // namespace stochastic
