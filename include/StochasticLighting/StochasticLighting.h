@@ -116,6 +116,7 @@ namespace in {
     // RGB: what the denoiser divides diffuse and specular light by and multiplies back (the host's diffuse albedo and specular
     // reflectance at normal incidence; must agree with stochastic.surface's StochasticHostSurfaceAlbedo).
     inline constexpr std::string_view DiffuseAlbedo = "StochasticIn::DiffuseAlbedo";
+    // SpecularAlbedo is stored square-root encoded (the module squares it), so an 8-bit target keeps small F0 values.
     inline constexpr std::string_view SpecularAlbedo = "StochasticIn::SpecularAlbedo";
     // RGBA16F, written: the shadowed direct light, diffuse and specular, at render resolution. The host adds them.
     inline constexpr std::string_view Diffuse = "StochasticIn::Diffuse";

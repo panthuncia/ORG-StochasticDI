@@ -107,7 +107,8 @@ float3 StochasticLoadDiffuseAlbedo(uint2 pixel)
 float3 StochasticLoadSpecularAlbedo(uint2 pixel)
 {
     Texture2D<float4> albedo = ResourceDescriptorHeap[ResourceDescriptorIndex(StochasticIn::SpecularAlbedo)];
-    return albedo[pixel].rgb;
+    const float3 encoded = albedo[pixel].rgb; // square-root encoded (StochasticLighting.h, in::SpecularAlbedo)
+    return encoded * encoded;
 }
 
 // ---- The frame's camera.
