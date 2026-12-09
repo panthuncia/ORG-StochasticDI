@@ -50,6 +50,11 @@ before `include/stochasticCommon.hlsli`. That header documents each function's c
 `BasicRenderer/shaders/host/stochastic/stochastic_*.hlsli` (its canonical surface and OpenPBR light loop, its `LightInfo` table and light grid,
 CLod's ray tracing scene), are a worked example.
 
+With `Options::surfaceClasses`, the guide and selection compile twice, with `STOCHASTIC_SURFACE_CLASS` 1 and 2, and dispatch
+both. The surface interface then also implements `bool StochasticHostSurfaceComplex(uint2 pixel)`. Class 1 takes the pixels for
+which it is false, class 2 the rest; the guide splits by 8x8 group (a group with a complex pixel is class 2's), selection by
+pixel. The host may compile a cheaper surface for class 1. The results are those of one dispatch.
+
 The shading convention is Unreal's MegaLights. A light's contribution is its unshadowed contribution times the visibility of one
 ray toward a point drawn uniformly from the solid angle its sphere subtends, or from a directional light's disc. So a lit,
 unoccluded surface matches the host's unshadowed light exactly.
@@ -68,7 +73,8 @@ implementations of the three interfaces. The staged layout:
 - `<dir>/RootConstants/`: `stochasticLightingRootConstants.h`, shared with the C++.
 
 Every kernel is `cs_6_10` except the denoiser's. Pipeline state names are `Stochastic.<Kernel>.PSO`, so a host can override
-defines per kernel.
+defines per kernel. With surface classes, the class 2 pipelines are `Stochastic.Guide.Complex.PSO` and
+`Stochastic.Select.Complex.PSO`.
 
 `StochasticModuleBoundaryAudit` (ctest) fails if any file here includes a header other than the module's own, the module ABI
 (`ORGModuleServices/`) and the three host interfaces, or names a host resource.

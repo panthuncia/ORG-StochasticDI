@@ -15,6 +15,8 @@
 //   STOCHASTIC_USES_LIGHTS      stochastic.lights      (StochasticHost/stochastic_lights.hlsli)
 //   STOCHASTIC_USES_SURFACE     stochastic.surface     (StochasticHost/stochastic_surface.hlsli; implies lights)
 //   STOCHASTIC_USES_VISIBILITY  stochastic.visibility  (StochasticHost/stochastic_visibility.hlsli; implies lights)
+// With Options::surfaceClasses the guide and selection compile twice, STOCHASTIC_SURFACE_CLASS 1 (the pixels the host's
+// surface calls simple) and 2 (the rest); the host's surface sees the define and may compile a cheaper surface for class 1.
 
 #include "ORGModuleServices/Modules/orgModuleAbi.hlsli"
 #include "StochasticShaders/RootConstants/stochasticLightingRootConstants.h"
@@ -328,6 +330,14 @@ bool StochasticLoadSurface(uint2 pixel, out StochasticSurface surface)
     surface.distanceToCamera = length(positionVS);
     return true;
 }
+
+#if defined(STOCHASTIC_SURFACE_CLASS)
+// Whether this permutation takes a pixel (or 8x8 group) the host's surface calls complex or not.
+bool StochasticSurfaceClassTakes(bool complex)
+{
+    return complex == (STOCHASTIC_SURFACE_CLASS == 2);
+}
+#endif
 
 // A light's contribution at the surface without shadowing. False where the light does not reach; the contribution is then zero.
 bool StochasticEvaluateLightUnshadowed(StochasticHostLight light, StochasticSurface surface, out float3 diffuse, out float3 specular)

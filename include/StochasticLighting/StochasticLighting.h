@@ -87,6 +87,11 @@ struct Options {
     bool denoise = true;         // the guide and the denoiser (not with the reference or accumulation)
     uint32_t downsample = 2;     // 2: one sampled pixel per 2x2 block a frame; 1: every pixel. The reference is always 1.
     uint32_t samplesPerPixel = 2;  // at downsample 1, the most samples Frame::samplesPerPixel may ask for (it sizes buffers)
+    // The guide and selection run once per surface class: a permutation for the pixels the host's surface calls simple and one
+    // for the rest (STOCHASTIC_SURFACE_CLASS 1 and 2; the host implements StochasticHostSurfaceComplex, README.md). A cheap
+    // permutation then lights most pixels. The guide splits by 8x8 group (a group with a complex pixel takes the complex
+    // permutation), selection by pixel; the results are the single dispatch's.
+    bool surfaceClasses = false;
 
     // What the host's interface implementations read, declared on every pass that calls them. The host's HLSL and these change
     // together, which keeps "every name a shader reads is declared". declareSurface: stochastic.surface, on the guide,

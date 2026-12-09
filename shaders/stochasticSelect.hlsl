@@ -208,6 +208,13 @@ void StochasticSelectCS(uint3 id : SV_DispatchThreadID, uint3 groupId : SV_Group
     const uint2 blocks = (screen + downsample - 1u) / downsample;
     const bool inBounds = all(id.xy < blocks);
     const uint2 pixel = StochasticDownsampledPixel(id.xy, STOCHASTIC_FRAME, downsample, screen);
+#if defined(STOCHASTIC_SURFACE_CLASS)
+    // Each sampled pixel is one permutation's (threads out of bounds the simple one's). Nothing below needs the group.
+    if (!StochasticSurfaceClassTakes(inBounds && StochasticHostSurfaceComplex(pixel)))
+    {
+        return;
+    }
+#endif
     // The per-pixel sequences advance once per visit of this pixel.
     const uint visit = StochasticDownsampledVisit(STOCHASTIC_FRAME, downsample);
     const bool accumulate = (STOCHASTIC_FLAGS & STOCHASTIC_FLAG_ACCUMULATE) != 0u;

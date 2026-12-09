@@ -261,6 +261,9 @@ groupshared uint gs_overflow; // More distinct slot keys than slots: every pixel
 // 16 bits each: at most 16 * 255) and its lit pixels.
 groupshared uint gs_blockShares[4u * 4u];
 groupshared uint gs_blockCount[4u];
+#if defined(STOCHASTIC_SURFACE_CLASS)
+groupshared uint4 gs_complex[16]; // per thread, whether its pixel is complex (STOCHASTIC_SURFACE_CLASS)
+#endif
 
 struct DirectLightContributionGuide
 {
@@ -458,7 +461,26 @@ void StochasticGuideCS(uint3 id : SV_DispatchThreadID, uint3 threadId : SV_Group
         gs_waveCounter = 0u;
         gs_overflow = 0u;
     }
+#if defined(STOCHASTIC_SURFACE_CLASS)
+    gs_complex[groupIndex >> 2u][groupIndex & 3u] = inside && StochasticHostSurfaceComplex(pixel) ? 1u : 0u;
+#endif
     GroupMemoryBarrierWithGroupSync();
+#if defined(STOCHASTIC_SURFACE_CLASS)
+    // A group with a complex pixel is the complex permutation's, the rest the simple one's: each group runs once, with the
+    // pixels it has without classes. Uniform over the group, so no thread is left at a barrier.
+    {
+        uint4 any = 0u;
+        [unroll]
+        for (uint k = 0; k < 16u; ++k)
+        {
+            any |= gs_complex[k];
+        }
+        if (!StochasticSurfaceClassTakes(any.x + any.y + any.z + any.w != 0u))
+        {
+            return;
+        }
+    }
+#endif
 
     StochasticSurface surface = (StochasticSurface)0;
     const bool active = inside && StochasticLoadSurface(pixel, surface);
