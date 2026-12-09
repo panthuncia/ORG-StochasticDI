@@ -17,6 +17,9 @@
 //   STOCHASTIC_USES_VISIBILITY  stochastic.visibility  (StochasticHost/stochastic_visibility.hlsli; implies lights)
 // With Options::surfaceClasses the guide and selection compile twice, STOCHASTIC_SURFACE_CLASS 1 (the pixels the host's
 // surface calls simple) and 2 (the rest); the host's surface sees the define and may compile a cheaper surface for class 1.
+// With Options::wideSurfaceClass selection compiles a third time, STOCHASTIC_SURFACE_CLASS 3, for the complex pixels the host's
+// StochasticHostSurfaceWide calls wide (a larger surface than class 2 holds), and every selection permutation has
+// STOCHASTIC_WIDE_SURFACE_CLASS defined.
 
 #include "ORGModuleServices/Modules/orgModuleAbi.hlsli"
 #include "StochasticShaders/RootConstants/stochasticLightingRootConstants.h"
@@ -336,6 +339,24 @@ bool StochasticLoadSurface(uint2 pixel, out StochasticSurface surface)
 bool StochasticSurfaceClassTakes(bool complex)
 {
     return complex == (STOCHASTIC_SURFACE_CLASS == 2);
+}
+
+// Selection's split, by pixel: with the wide class running this frame (STOCHASTIC_FLAG_WIDE_SURFACES), class 3 takes the wide
+// complex pixels and class 2 the other complex ones; otherwise class 2 takes every complex pixel and class 3 none.
+bool StochasticSelectionClassTakes(bool inBounds, uint2 pixel, uint flags)
+{
+    const bool complex = inBounds && StochasticHostSurfaceComplex(pixel);
+#if defined(STOCHASTIC_WIDE_SURFACE_CLASS)
+    const bool wideRuns = (flags & STOCHASTIC_FLAG_WIDE_SURFACES) != 0u;
+    if (STOCHASTIC_SURFACE_CLASS == 1)
+    {
+        return !complex;
+    }
+    const bool wide = complex && wideRuns && StochasticHostSurfaceWide(pixel);
+    return STOCHASTIC_SURFACE_CLASS == 3 ? wide : complex && !wide;
+#else
+    return StochasticSurfaceClassTakes(complex);
+#endif
 }
 #endif
 

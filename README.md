@@ -55,6 +55,12 @@ both. The surface interface then also implements `bool StochasticHostSurfaceComp
 which it is false, class 2 the rest; the guide splits by 8x8 group (a group with a complex pixel is class 2's), selection by
 pixel. The host may compile a cheaper surface for class 1. The results are those of one dispatch.
 
+With `Options::wideSurfaceClass` as well, selection compiles a third time, with `STOCHASTIC_SURFACE_CLASS` 3, and the surface
+interface implements `bool StochasticHostSurfaceWide(uint2 pixel)`. While `Options::wideSurfaceActive` returns true, a third
+dispatch takes the complex pixels for which it is true, and class 2 leaves them (`STOCHASTIC_FLAG_WIDE_SURFACES`). This lets the
+host give class 2 a smaller surface than its widest pixels need. Selection's surface is the estimate's, so the wide pixels need
+the full surface there. The guide keeps two classes, since it only guides.
+
 The shading convention is Unreal's MegaLights. A light's contribution is its unshadowed contribution times the visibility of one
 ray toward a point drawn uniformly from the solid angle its sphere subtends, or from a directional light's disc. So a lit,
 unoccluded surface matches the host's unshadowed light exactly.

@@ -92,6 +92,12 @@ struct Options {
     // permutation then lights most pixels. The guide splits by 8x8 group (a group with a complex pixel takes the complex
     // permutation), selection by pixel; the results are the single dispatch's.
     bool surfaceClasses = false;
+    // With surfaceClasses: selection runs a third permutation (STOCHASTIC_SURFACE_CLASS 3) for the complex pixels the host's
+    // StochasticHostSurfaceWide calls wide, a surface larger than the complex permutation holds; that one then leaves them. The
+    // guide keeps two classes: it only guides, while selection's surface is the estimate's. wideSurfaceActive (render thread,
+    // per frame) says whether such pixels can exist; the third dispatch runs only then. Unset: never.
+    bool wideSurfaceClass = false;
+    std::function<bool()> wideSurfaceActive;
 
     // What the host's interface implementations read, declared on every pass that calls them. The host's HLSL and these change
     // together, which keeps "every name a shader reads is declared". declareSurface: stochastic.surface, on the guide,

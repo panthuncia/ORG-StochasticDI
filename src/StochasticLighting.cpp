@@ -53,12 +53,20 @@ struct Shared {
     }
 
     // A kernel that reads the host's surface: one pipeline, or with Options::surfaceClasses the simple class's (named `name`) and
-    // the complex class's (`name` with ".Complex" before ".PSO").
-    std::array<org::modules::ModulePipeline, 2> DeclareSurfaceKernel(const wchar_t* file, const wchar_t* entry, const std::string& name) const {
-        if (!options.surfaceClasses) return { Declare(file, entry, name), {} };
-        const std::string complexName = name.substr(0, name.size() - 4) + ".Complex.PSO";
-        return { Declare(file, entry, name, { { L"STOCHASTIC_SURFACE_CLASS", L"1" } }),
-            Declare(file, entry, complexName, { { L"STOCHASTIC_SURFACE_CLASS", L"2" } }) };
+    // the complex class's (`name` with ".Complex" before ".PSO"); with wide (selection, Options::wideSurfaceClass) also the wide
+    // class's (".Wide").
+    std::array<org::modules::ModulePipeline, 3> DeclareSurfaceKernel(const wchar_t* file, const wchar_t* entry, const std::string& name,
+        bool wide = false) const {
+        if (!options.surfaceClasses) return { Declare(file, entry, name), {}, {} };
+        const std::string stem = name.substr(0, name.size() - 4);
+        wide = wide && options.wideSurfaceClass;
+        const auto defines = [wide](const wchar_t* surfaceClass) {
+            std::vector<org::modules::PipelineShaderDefine> d{ { L"STOCHASTIC_SURFACE_CLASS", surfaceClass } };
+            if (wide) d.push_back({ L"STOCHASTIC_WIDE_SURFACE_CLASS", L"1" });
+            return d;
+        };
+        return { Declare(file, entry, name, defines(L"1")), Declare(file, entry, stem + ".Complex.PSO", defines(L"2")),
+            wide ? Declare(file, entry, stem + ".Wide.PSO", defines(L"3")) : org::modules::ModulePipeline{} };
     }
 
     // The host's interface declarations (Options::declare*), on the passes whose kernels call them.
@@ -233,6 +241,7 @@ enum class SampleKernel : uint8_t { Reference, Select, Trace, Shade };
 struct SampleBindings {
     org::modules::ModulePipeline pipeline, argumentsPipeline, gradientPipeline;
     org::modules::ModulePipeline complexPipeline; // selection's complex class (Options::surfaceClasses)
+    org::modules::ModulePipeline widePipeline;    // selection's wide class (Options::wideSurfaceClass)
     org::modules::ModuleCommandSignature signature;
     org::DeclaredViewToken frame, diffuse, specular, accumulationDiffuse, accumulationSpecular, guide;
     std::array<org::DeclaredViewToken, 2> visibleLists{}, surfaceHistory{};
@@ -267,9 +276,10 @@ public:
             bindings.pipeline = m_shared->Declare(L"stochasticReference.hlsl", L"StochasticReferenceCS", "Stochastic.Reference.PSO");
             break;
         case SampleKernel::Select: {
-            const auto pipelines = m_shared->DeclareSurfaceKernel(L"stochasticSelect.hlsl", L"StochasticSelectCS", "Stochastic.Select.PSO");
+            const auto pipelines = m_shared->DeclareSurfaceKernel(L"stochasticSelect.hlsl", L"StochasticSelectCS", "Stochastic.Select.PSO", true);
             bindings.pipeline = pipelines[0];
             bindings.complexPipeline = pipelines[1];
+            bindings.widePipeline = pipelines[2];
             break;
         }
         case SampleKernel::Trace:
@@ -292,6 +302,7 @@ public:
         if (bindings.argumentsPipeline) m_pipelines.Add(bindings.argumentsPipeline);
         if (bindings.gradientPipeline) m_pipelines.Add(bindings.gradientPipeline);
         if (bindings.complexPipeline) m_pipelines.Add(bindings.complexPipeline);
+        if (bindings.widePipeline) m_pipelines.Add(bindings.widePipeline);
 
         bindings.frame = builder.ConstantBuffer(resources.frame).View();
         const bool traces = m_kernel == SampleKernel::Reference || m_kernel == SampleKernel::Trace;
@@ -449,6 +460,9 @@ public:
         const uint32_t groupsY = (sampledHeight + STOCHASTIC_TILE_SIZE - 1u) / STOCHASTIC_TILE_SIZE;
         org::modules::record::DispatchCompute(recording, bindings.pipeline, constants, groupsX, groupsY);
         if (bindings.complexPipeline) org::modules::record::DispatchCompute(recording, bindings.complexPipeline, constants, groupsX, groupsY);
+        if (bindings.widePipeline && (frame.flags & STOCHASTIC_FLAG_WIDE_SURFACES)) {
+            org::modules::record::DispatchCompute(recording, bindings.widePipeline, constants, groupsX, groupsY);
+        }
     }
 
 private:
@@ -494,6 +508,10 @@ private:
                         if (!staged) m_state->lastGradientFrame = frame.frameNumber;
                     }
                 }
+            }
+            if (m_shared->options.surfaceClasses && m_shared->options.wideSurfaceClass && m_shared->options.wideSurfaceActive
+                && m_shared->options.wideSurfaceActive()) {
+                run.flags |= STOCHASTIC_FLAG_WIDE_SURFACES;
             }
             if (frame.guiding) {
                 run.flags |= STOCHASTIC_FLAG_GUIDING;
