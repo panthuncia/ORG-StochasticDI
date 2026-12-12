@@ -69,6 +69,11 @@ struct Shared {
             wide ? Declare(file, entry, stem + ".Wide.PSO", defines(L"3")) : org::modules::ModulePipeline{} };
     }
 
+    // Options::visibilityDefines, for the kernels that include the visibility implementation.
+    std::vector<org::modules::PipelineShaderDefine> VisibilityDefines() const {
+        return options.visibilityDefines ? options.visibilityDefines() : std::vector<org::modules::PipelineShaderDefine>{};
+    }
+
     // The host's interface declarations (Options::declare*), on the passes whose kernels call them.
     void DeclareHost(org::PassBuilder& builder, bool surface, bool lights, bool visibility) const {
         if (surface && options.declareSurface) options.declareSurface(builder);
@@ -273,7 +278,8 @@ public:
         m_pipelines.Clear();
         switch (m_kernel) {
         case SampleKernel::Reference:
-            bindings.pipeline = m_shared->Declare(L"stochasticReference.hlsl", L"StochasticReferenceCS", "Stochastic.Reference.PSO");
+            bindings.pipeline = m_shared->Declare(L"stochasticReference.hlsl", L"StochasticReferenceCS", "Stochastic.Reference.PSO",
+                m_shared->VisibilityDefines());
             break;
         case SampleKernel::Select: {
             const auto pipelines = m_shared->DeclareSurfaceKernel(L"stochasticSelect.hlsl", L"StochasticSelectCS", "Stochastic.Select.PSO", true);
@@ -283,9 +289,11 @@ public:
             break;
         }
         case SampleKernel::Trace:
-            bindings.argumentsPipeline = m_shared->Declare(L"stochasticTrace.hlsl", L"StochasticTraceArgsCS", "Stochastic.TraceArgs.PSO");
-            bindings.pipeline = m_shared->Declare(L"stochasticTrace.hlsl", L"StochasticTraceCS", "Stochastic.Trace.PSO");
-            bindings.gradientPipeline = m_shared->Declare(L"stochasticTrace.hlsl", L"StochasticTraceGradientCS", "Stochastic.TraceGradient.PSO");
+            bindings.argumentsPipeline = m_shared->Declare(L"stochasticTrace.hlsl", L"StochasticTraceArgsCS", "Stochastic.TraceArgs.PSO",
+                m_shared->VisibilityDefines());
+            bindings.pipeline = m_shared->Declare(L"stochasticTrace.hlsl", L"StochasticTraceCS", "Stochastic.Trace.PSO", m_shared->VisibilityDefines());
+            bindings.gradientPipeline = m_shared->Declare(L"stochasticTrace.hlsl", L"StochasticTraceGradientCS", "Stochastic.TraceGradient.PSO",
+                m_shared->VisibilityDefines());
             bindings.signature = m_shared->pipelines->DeclareCommandSignature(org::modules::RawDispatchCommandSignature());
             break;
         case SampleKernel::Shade: {

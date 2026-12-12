@@ -21,8 +21,10 @@
 #include <memory>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include <ORGModuleServices/Modules/HostFrame.h>
+#include <ORGModuleServices/Modules/ModulePipelineService.h>
 #include <ORGModuleServices/Modules/SceneContracts.h>
 
 #include "Render/RenderGraph/RenderGraphExtension.h"
@@ -108,6 +110,9 @@ struct Options {
     // Root values for the visibility implementation, written into STOCHASTIC_HOST_ROOT0..3 of the trace and the reference. Read
     // at preparation; a change of them records the passes again.
     std::function<void(std::span<uint32_t, kHostRootValues>)> visibilityRootValues;
+    // Defines the trace's and the reference's kernels compile with for the visibility implementation (its hit test's variant,
+    // say). Read each time they are declared, so a change takes effect at the next graph build. Unset: none.
+    std::function<std::vector<org::modules::PipelineShaderDefine>()> visibilityDefines;
     // Whether the scene changed in a way that restarts a running average (accumulate, reference): any value change restarts it.
     // The camera is the module's own concern. Called once per frame, only while averaging.
     std::function<uint64_t(const org::IHostExecutionData*)> sceneRevision;
