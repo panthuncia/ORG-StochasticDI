@@ -52,7 +52,7 @@ struct Resources {
 
     bool Denoised() const { return noisyDiffuse != nullptr; }
 
-    static std::shared_ptr<org::PixelBuffer> MakeTexture(uint32_t width, uint32_t height, rhi::Format format, uint32_t channels, const char* name);
+    static std::shared_ptr<org::PixelBuffer> MakeTexture(rhi::ContentLifetime lifetime, uint32_t width, uint32_t height, rhi::Format format, uint32_t channels, const char* name);
     // slotCapacity: 0 without the split estimator, else the most samples a sampled pixel takes (4 with reduced resolution).
     static std::shared_ptr<Resources> Create(uint32_t width, uint32_t height, bool denoise, uint32_t downsample, uint32_t slotCapacity);
 };

@@ -261,9 +261,9 @@ public:
         : m_shared(std::move(shared)), m_state(std::move(state)), m_kernel(kernel), m_uploadsFrame(uploadsFrame) {
         const auto& resources = *m_shared->resources;
         if (m_shared->accumulate && (kernel == SampleKernel::Reference || kernel == SampleKernel::Shade)) {
-            m_accumulationDiffuse = Resources::MakeTexture(resources.width, resources.height, rhi::Format::R32G32B32A32_Float, 4,
+            m_accumulationDiffuse = Resources::MakeTexture(rhi::ContentLifetime::History, resources.width, resources.height, rhi::Format::R32G32B32A32_Float, 4,
                 "Stochastic diffuse accumulation");
-            m_accumulationSpecular = Resources::MakeTexture(resources.width, resources.height, rhi::Format::R32G32B32A32_Float, 4,
+            m_accumulationSpecular = Resources::MakeTexture(rhi::ContentLifetime::History, resources.width, resources.height, rhi::Format::R32G32B32A32_Float, 4,
                 "Stochastic specular accumulation");
         }
     }

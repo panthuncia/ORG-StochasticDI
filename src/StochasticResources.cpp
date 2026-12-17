@@ -4,8 +4,8 @@ namespace stochastic::detail {
 
 namespace {
 
-std::shared_ptr<org::Buffer> MakeIndexedBuffer(uint64_t elements, uint32_t stride, const char* name) {
-    auto buffer = org::Buffer::CreateUnmaterializedStructuredBuffer(static_cast<uint32_t>(elements), stride, true, false, false,
+std::shared_ptr<org::Buffer> MakeIndexedBuffer(rhi::ContentLifetime lifetime, uint64_t elements, uint32_t stride, const char* name) {
+    auto buffer = org::Buffer::CreateUnmaterializedStructuredBuffer(lifetime, static_cast<uint32_t>(elements), stride, true, false, false,
         rhi::HeapType::DeviceLocal);
     buffer->Materialize();
     buffer->SetName(name);
@@ -13,7 +13,7 @@ std::shared_ptr<org::Buffer> MakeIndexedBuffer(uint64_t elements, uint32_t strid
 }
 
 std::shared_ptr<org::Buffer> MakeTransientBuffer(uint32_t elements, uint32_t stride, const char* name) {
-    auto buffer = org::Buffer::CreateUnmaterializedStructuredBuffer(elements, stride, true, false, false, rhi::HeapType::DeviceLocal);
+    auto buffer = org::Buffer::CreateUnmaterializedStructuredBuffer(rhi::ContentLifetime::Transient, elements, stride, true, false, false, rhi::HeapType::DeviceLocal);
     buffer->SetAllowAlias(true);
     buffer->SetName(name);
     return buffer;
@@ -21,8 +21,9 @@ std::shared_ptr<org::Buffer> MakeTransientBuffer(uint32_t elements, uint32_t str
 
 } // namespace
 
-std::shared_ptr<org::PixelBuffer> Resources::MakeTexture(uint32_t width, uint32_t height, rhi::Format format, uint32_t channels, const char* name) {
+std::shared_ptr<org::PixelBuffer> Resources::MakeTexture(rhi::ContentLifetime lifetime, uint32_t width, uint32_t height, rhi::Format format, uint32_t channels, const char* name) {
     org::TextureDescription description;
+    description.contentLifetime = lifetime;
     description.channels = channels;
     description.format = format;
     description.hasSRV = description.hasUAV = true;
@@ -39,7 +40,7 @@ std::shared_ptr<Resources> Resources::Create(uint32_t width, uint32_t height, bo
     resources->downsample = downsample;
 
     constexpr uint32_t frameSize = (sizeof(StochasticFrameConstants) + 255u) & ~255u;
-    resources->frame = org::Buffer::CreateShared(rhi::HeapType::DeviceLocal, frameSize, false);
+    resources->frame = org::Buffer::CreateShared(rhi::ContentLifetime::Persistent, rhi::HeapType::DeviceLocal, frameSize, false);
     org::BufferBase::DescriptorRequirements frameViews{};
     frameViews.createCBV = true;
     frameViews.cbvDesc = { .byteOffset = 0, .byteSize = frameSize };
@@ -60,29 +61,29 @@ std::shared_ptr<Resources> Resources::Create(uint32_t width, uint32_t height, bo
 #endif
     for (uint32_t index = 0; index < 2u; ++index) {
         const bool a = index == 0u;
-        resources->visibleLists[index] = MakeIndexedBuffer(tiles * STOCHASTIC_VISIBLE_LIST_STRIDE, sizeof(uint32_t),
+        resources->visibleLists[index] = MakeIndexedBuffer(rhi::ContentLifetime::History, tiles * STOCHASTIC_VISIBLE_LIST_STRIDE, sizeof(uint32_t),
             a ? "Stochastic visible lists A" : "Stochastic visible lists B");
-        resources->surfaceHistory[index] = MakeTexture(width, height, rhi::Format::R32G32_UInt, 2,
+        resources->surfaceHistory[index] = MakeTexture(rhi::ContentLifetime::History, width, height, rhi::Format::R32G32_UInt, 2,
             a ? "Stochastic surface history A" : "Stochastic surface history B");
         if (denoise) {
-            resources->historyDiffuse[index] = MakeTexture(width, height, rhi::Format::R16G16B16A16_Float, 4,
+            resources->historyDiffuse[index] = MakeTexture(rhi::ContentLifetime::History, width, height, rhi::Format::R16G16B16A16_Float, 4,
                 a ? "Stochastic diffuse history A" : "Stochastic diffuse history B");
-            resources->historySpecular[index] = MakeTexture(width, height, rhi::Format::R16G16B16A16_Float, 4,
+            resources->historySpecular[index] = MakeTexture(rhi::ContentLifetime::History, width, height, rhi::Format::R16G16B16A16_Float, 4,
                 a ? "Stochastic specular history A" : "Stochastic specular history B");
-            resources->historyMoments[index] = MakeTexture(width, height, rhi::Format::R16G16B16A16_Float, 4,
+            resources->historyMoments[index] = MakeTexture(rhi::ContentLifetime::History, width, height, rhi::Format::R16G16B16A16_Float, 4,
                 a ? "Stochastic moments history A" : "Stochastic moments history B");
-            resources->historyChange[index] = MakeTexture(width, height, rhi::Format::R16G16B16A16_Float, 4,
+            resources->historyChange[index] = MakeTexture(rhi::ContentLifetime::History, width, height, rhi::Format::R16G16B16A16_Float, 4,
                 a ? "Stochastic change history A" : "Stochastic change history B");
-            resources->mixtureHistory[index] = MakeTexture(mixtureWidth, mixtureHeight, rhi::Format::R32G32_UInt, 2,
+            resources->mixtureHistory[index] = MakeTexture(rhi::ContentLifetime::History, mixtureWidth, mixtureHeight, rhi::Format::R32G32_UInt, 2,
                 a ? "Stochastic mixture history A" : "Stochastic mixture history B");
         }
     }
     if (denoise) {
-        resources->noisyDiffuse = MakeTexture(sampledWidth, sampledHeight, rhi::Format::R16G16B16A16_Float, 4, "Stochastic noisy diffuse");
-        resources->noisySpecular = MakeTexture(sampledWidth, sampledHeight, rhi::Format::R16G16B16A16_Float, 4, "Stochastic noisy specular");
-        resources->variance = MakeTexture(width, height, rhi::Format::R16G16_Float, 2, "Stochastic variance");
-        resources->guide = MakeTexture(width, height, rhi::Format::R32G32_Float, 2, "Stochastic guide");
-        resources->signature = MakeTexture(mixtureWidth, mixtureHeight, rhi::Format::R32G32_UInt, 2, "Stochastic mixture signature");
+        resources->noisyDiffuse = MakeTexture(rhi::ContentLifetime::Transient, sampledWidth, sampledHeight, rhi::Format::R16G16B16A16_Float, 4, "Stochastic noisy diffuse");
+        resources->noisySpecular = MakeTexture(rhi::ContentLifetime::Transient, sampledWidth, sampledHeight, rhi::Format::R16G16B16A16_Float, 4, "Stochastic noisy specular");
+        resources->variance = MakeTexture(rhi::ContentLifetime::Transient, width, height, rhi::Format::R16G16_Float, 2, "Stochastic variance");
+        resources->guide = MakeTexture(rhi::ContentLifetime::Transient, width, height, rhi::Format::R32G32_Float, 2, "Stochastic guide");
+        resources->signature = MakeTexture(rhi::ContentLifetime::Transient, mixtureWidth, mixtureHeight, rhi::Format::R32G32_UInt, 2, "Stochastic mixture signature");
     }
     if (slotCapacity > 0u) {
         const uint32_t sampled = sampledWidth * sampledHeight;
@@ -92,12 +93,12 @@ std::shared_ptr<Resources> Resources::Create(uint32_t width, uint32_t height, bo
         resources->pixelWords = MakeTransientBuffer(sampled, sizeof(uint32_t), "Stochastic pixel words");
         resources->rays = MakeTransientBuffer(sampled * slotCapacity, 3u * sizeof(uint32_t), "Stochastic shadow rays");
         // Cleared by an upload every frame before selection, so it is a resource of its own.
-        resources->rayCounter = MakeIndexedBuffer(2u, sizeof(uint32_t), "Stochastic ray counter");
+        resources->rayCounter = MakeIndexedBuffer(rhi::ContentLifetime::Transient, 2u, sizeof(uint32_t), "Stochastic ray counter");
         resources->rayArgs = MakeTransientBuffer(3u, sizeof(uint32_t), "Stochastic trace arguments");
         if (denoise) {
             const uint64_t cells = uint64_t((sampledWidth + STOCHASTIC_GRADIENT_MIN_CELL - 1u) / STOCHASTIC_GRADIENT_MIN_CELL)
                 * ((sampledHeight + STOCHASTIC_GRADIENT_MIN_CELL - 1u) / STOCHASTIC_GRADIENT_MIN_CELL);
-            resources->gradient = MakeIndexedBuffer(cells * STOCHASTIC_GRADIENT_WORDS_PER_CELL, sizeof(uint32_t), "Stochastic visibility gradients");
+            resources->gradient = MakeIndexedBuffer(rhi::ContentLifetime::History, cells * STOCHASTIC_GRADIENT_WORDS_PER_CELL, sizeof(uint32_t), "Stochastic visibility gradients");
         }
     }
     return resources;
