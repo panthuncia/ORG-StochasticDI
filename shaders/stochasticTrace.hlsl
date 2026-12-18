@@ -110,8 +110,9 @@ void StochasticTraceCS(uint3 id : SV_DispatchThreadID)
     const float3 normal = StochasticUnpackNormal(surface.y);
 
     RayDesc ray;
-    ray.Origin = StochasticShadowRayOrigin(positionWS, normal, length(positionVS));
     ray.Direction = StochasticUnpackNormal(entry.y);
+    // A light behind the surface (one that transmits it, which alone gives it importance) is traced from the far side.
+    ray.Origin = StochasticShadowRayOrigin(positionWS, dot(normal, ray.Direction) < 0.0f ? -normal : normal, length(positionVS));
     ray.TMin = 0.0f;
     ray.TMax = asfloat(entry.z);
     if (StochasticTraceShadowRay(ray) > 0.0f)

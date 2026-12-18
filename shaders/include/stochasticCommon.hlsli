@@ -390,8 +390,15 @@ StochasticCandidates StochasticLoadCandidates(uint2 pixel, StochasticSurface sur
 // directional light's disc. False when no ray is needed (StochasticLightShadowRayFrom).
 bool StochasticLightShadowRay(StochasticHostLight light, StochasticSurface surface, float2 u, out RayDesc ray)
 {
-    return StochasticLightShadowRayFrom(StochasticHostLightShape(light),
+    const bool needed = StochasticLightShadowRayFrom(StochasticHostLightShape(light),
         StochasticShadowRayOrigin(surface.position, surface.normal, surface.distanceToCamera), u, ray);
+    // A light behind the surface (one that transmits it) starts its ray on the far side, as stochasticTrace.hlsl does.
+    if (needed && dot(surface.normal, ray.Direction) < 0.0f)
+    {
+        StochasticLightShadowRayFrom(StochasticHostLightShape(light),
+            StochasticShadowRayOrigin(surface.position, -surface.normal, surface.distanceToCamera), u, ray);
+    }
+    return needed;
 }
 #endif
 
