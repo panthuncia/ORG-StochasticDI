@@ -77,7 +77,8 @@ struct Options {
     // with the host's pipeline service. Empty: the host registered the root itself.
     std::filesystem::path shaderDirectory;
     // Required. The render resolution {width, height} the resources are made at, read at each graph build (a change of it
-    // must rebuild the graph). Every Frame's width and height must equal it.
+    // must rebuild the graph). Every Frame's width and height must equal it: the passes skip a frame of another size, leaving
+    // the outputs as they were, and log an error the first time.
     std::function<std::array<uint32_t, 2>()> renderSize;
     // Where the passes go, in order (BasicRenderer: before its deferred shading pass, which adds the output).
     org::ExternalInsertPoint insertPoint;

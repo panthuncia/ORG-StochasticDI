@@ -26,7 +26,8 @@ makes it once, when it makes the host data). It holds the render size, frame num
 Through `stochastic::Options`:
 
 - `host`: a module host. The passes declare their pipelines through its `IModulePipelineService`.
-- `renderSize`: the resolution the resources are made at. It is read at each graph build.
+- `renderSize`: the resolution the resources are made at. It is read at each graph build. A frame of another size is skipped,
+  with one error in the log: rebuild the graph when the render size changes.
 - `insertPoint`: where the passes go. BasicRenderer places them before its deferred shading pass, which adds the output.
 - `reference`, `accumulate`, `denoise`, `downsample`, `samplesPerPixel`: fixed per extension. Changing one means making a new
   extension.

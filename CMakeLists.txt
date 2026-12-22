@@ -24,6 +24,7 @@ endif()
 add_library(ORGStochasticLighting STATIC
     include/StochasticLighting/StochasticLighting.h
     include/StochasticLighting/RootConstants/stochasticLightingRootConstants.h
+    src/StochasticFrameCheck.h
     src/StochasticResources.h
     src/StochasticResources.cpp
     src/StochasticLighting.cpp)

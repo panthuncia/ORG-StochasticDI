@@ -22,6 +22,7 @@
 #include "Render/Runtime/UploadTypes.h"
 #include "RenderPasses/Base/TypedRenderGraphPass.h"
 
+#include "StochasticFrameCheck.h"
 #include "StochasticResources.h"
 
 namespace stochastic {
@@ -36,11 +37,14 @@ struct Shared {
     Options options;
     org::modules::IModulePipelineService* pipelines = nullptr;
     std::shared_ptr<Resources> resources;
+    detail::FrameSizeCheck frameSize;
     bool accumulate = false; // the estimator's running average, or the reference
     bool reference = false;
 
+    // The frame, or null when the host posts none or it is of another size than the resources: the passes skip it.
     std::shared_ptr<const Frame> ReadFrame(const org::IHostExecutionData* hostData) const {
-        return stochastic::ReadFrame(hostData);
+        auto frame = stochastic::ReadFrame(hostData);
+        return frame && frameSize.Accepts(*frame) ? frame : nullptr;
     }
 
     // The module's kernels are named under its shader root. Shader model 6.10 for the kernels that include the host's
@@ -762,6 +766,7 @@ public:
         // The reference and the estimator's running average are compared without the denoiser.
         const bool denoise = m_options.denoise && !m_options.reference && !m_options.accumulate;
         const auto [width, height] = m_options.renderSize();
+        shared->frameSize.SetSize(width, height);
         // The reference is the full-resolution ground truth. The estimator's running average keeps the sampling resolution:
         // each pixel averages the frames that sampled it, so it is compared with the reference pixel by pixel.
         const uint32_t downsample = m_options.reference ? 1u : std::clamp(m_options.downsample, 1u, 2u);
