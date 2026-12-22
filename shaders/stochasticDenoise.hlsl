@@ -55,28 +55,6 @@
 #ifndef DENOISE_BOUND_MARGIN
 #define DENOISE_BOUND_MARGIN 2.0f
 #endif
-// Change from the bound: the history keeps the bound it stands for, a running average of the neighbourhood's largest bound
-// with the history's own weights (the change history's x; DENOISE_CHANGE_DETECT must be off). This frame's bound against it
-// says how the light that can reach the surface has changed since the history was made, lit or shadowed.
-//   1: where they differ by a factor r beyond DENOISE_BOUND_CHANGE_TOLERANCE, the history is cut to DENOISE_MAX_HISTORY / r.
-//   2: where this frame's is lower, the history is scaled down by the ratio (and stands for this frame's bound after): the
-//      light that left takes its share of the history with it, as long as visibility hasn't changed with it.
-//   3: both.
-// DENOISE_BOUND_CHANGE_FLOOR keeps nearly dark bounds from reading as large ratios.
-#ifndef DENOISE_BOUND_CHANGE
-#define DENOISE_BOUND_CHANGE 0
-#endif
-// Mode 2 at 8: trail excess -35% and stuck blocks halved against the bound alone, for 6% darker in motion and 0.7% with
-// still lights (the bound's own frame-to-frame noise near hot spots); at 4, more of both. Off by default: a trade.
-#ifndef DENOISE_BOUND_CHANGE_TOLERANCE
-#define DENOISE_BOUND_CHANGE_TOLERANCE 8.0f
-#endif
-#ifndef DENOISE_BOUND_CHANGE_FLOOR
-#define DENOISE_BOUND_CHANGE_FLOOR 0.05f
-#endif
-#if DENOISE_BOUND_CHANGE && DENOISE_CHANGE_DETECT
-#error DENOISE_BOUND_CHANGE and DENOISE_CHANGE_DETECT share the change history
-#endif
 // Guide-normalized accumulation (STOCHASTIC_FLAG_NORMALIZE, the setting stochasticLightingNormalize; docs/stochastic_lighting.md
 // "Overhaul phase 2"). The noisy inputs then hold radiance / guide at the pixel each was taken at (stochasticShade.hlsl), so
 // after demodulation every value here (samples, reconstruction, history, moments, the 5x5 statistics, the spike limit, the
@@ -86,11 +64,7 @@
 //   max(SpecularAo.rgb, 0.02)), lum_d the weights (0.25, 0.5, 0.25) (StochasticDemodulatedLuminance; DenoiseLuminance here);
 //   history.rgb = EMA of noisy.rgb / (max(albedo, 0.02) * guide), albedo and guide both at the sample's own pixel;
 //   output.rgb = filtered history.rgb * guide * max(albedo, 0.02), both at the output pixel.
-// The unshadowed bound (DENOISE_BOUND) compares remodulated radiance with selection's noisy bound and is skipped in this mode
-// unless DENOISE_NORMALIZE_BOUND is 1 (then it compares the history times the output pixel's guide and albedo).
-#ifndef DENOISE_NORMALIZE_BOUND
-#define DENOISE_NORMALIZE_BOUND 0
-#endif
+// The unshadowed bound (DENOISE_BOUND) compares remodulated radiance with selection's noisy bound and is skipped in this mode.
 // Normalized and downsampled: the reconstruction weights each of the four samples' ratio by the guide where it was taken as
 // well (per lobe), so the frame's value is sum(w S / albedo) / sum(w G): a ratio of sums, not a mean of ratios. Multiplied
 // by the output pixel's guide, a mean of ratios moves light between neighbours wherever the ratio varies with the guide at
@@ -109,11 +83,7 @@
 // Once the light has gone, a frame's guide is small against the history's, so its ratio moves the history little; the
 // output still follows this frame's guide. 0: a mean of ratios.
 #ifndef DENOISE_NORMALIZE_TEMPORAL_WEIGHTS
-#if DENOISE_CHANGE_DETECT || DENOISE_BOUND_CHANGE || DENOISE_RECONSTRUCT_MOMENTS
-#define DENOISE_NORMALIZE_TEMPORAL_WEIGHTS 0 // They hold the change history.
-#else
 #define DENOISE_NORMALIZE_TEMPORAL_WEIGHTS 1
-#endif
 #endif
 // The history's average guide is held to at most this many times this frame's, so a frame's ratio always takes at least
 // 1 / DENOISE_NORMALIZE_GUIDE_RANGE of its usual weight. Without it, a pixel the light has left (its guide far below the
@@ -128,9 +98,6 @@
 #ifndef DENOISE_NORMALIZE_GUIDE_RANGE_SPECULAR
 #define DENOISE_NORMALIZE_GUIDE_RANGE_SPECULAR DENOISE_NORMALIZE_GUIDE_RANGE
 #endif
-#if DENOISE_NORMALIZE_TEMPORAL_WEIGHTS && (DENOISE_CHANGE_DETECT || DENOISE_BOUND_CHANGE || DENOISE_RECONSTRUCT_MOMENTS)
-#error DENOISE_NORMALIZE_TEMPORAL_WEIGHTS keeps the history's guide in the change history
-#endif
 // The paired ratio (STOCHASTIC_FLAG_PAIRED, the setting stochasticLightingPaired on top of stochasticLightingNormalize;
 // docs/stochastic_lighting.md "The paired ratio"). Shading also writes, in each noisy input's alpha, the unshadowed estimate
 // drawn with the same samples (every used slot, visible or not), demodulated and over the guide: x = lum_d(X / albedo) / G,
@@ -142,10 +109,9 @@
 // so H_Y / H_X = sum(a_t Y_t) / sum(a_t X_t): the selection noise (which light, its 1 / p) is common to both sums and cancels,
 // leaving the visibility's. Each visible slot adds the same value to Y and X, so lum_d(Y) <= X per sample and the paired ratio
 // lies in [0, 1] wherever the two have had the same weights; where H_X is small (the samples have found little of the
-// guide's light so far) the denominator slides to 1, the guide-normalized output G * H_Y. Needs the change history, and the
+// guide's light so far) the denominator slides to 1, the guide-normalized output G * H_Y. Needs the
 // exact guide (stochasticGuide.hlsl: froxels of at most STOCHASTIC_GUIDE_SMALL_FROXEL lights, or STOCHASTIC_GUIDE_FAR_FIELD 0):
 // the output is G * sum(a Y) / sum(a X), which keeps the mean only where E[X] = G.
-#define DENOISE_PAIRED_AVAILABLE (!(DENOISE_CHANGE_DETECT || DENOISE_BOUND_CHANGE || DENOISE_RECONSTRUCT_MOMENTS))
 #ifndef DENOISE_PAIRED_FLOOR
 #define DENOISE_PAIRED_FLOOR 0.05f
 #endif
@@ -159,11 +125,6 @@
 // behind fast lights, few taps across edges. 0: by length (DENOISE_PAIRED_MIN_LENGTH).
 #ifndef DENOISE_PAIRED_MIN_SAMPLES
 #define DENOISE_PAIRED_MIN_SAMPLES 0.0f
-#endif
-// The spike limit, paired: 0 scales the numerator's history alone (as without pairing, so it lowers the ratio); 1 scales the
-// unshadowed history with it (the ratio is kept, and this frame's ratio weighs more in the blend).
-#ifndef DENOISE_PAIRED_SPIKE
-#define DENOISE_PAIRED_SPIKE 0
 #endif
 // Light-mixture confidence (STOCHASTIC_FLAG_MIXTURE, the setting stochasticLightingMixtureConfidence on top of
 // stochasticLightingNormalize; docs/stochastic_lighting.md "Guide-normalized accumulation"). A ratio to the unshadowed guide cannot see a
@@ -219,10 +180,6 @@
 #ifndef DENOISE_MIXTURE_RADIUS
 #define DENOISE_MIXTURE_RADIUS 2
 #endif
-// STOCHASTIC_SIGNATURE_LOWRES: the history's block mixture is reprojected from the nearest block (0) or bilinearly from four (1).
-#ifndef DENOISE_MIXTURE_BILINEAR
-#define DENOISE_MIXTURE_BILINEAR 0
-#endif
 // How much of rectification's per-sample variance is the history's temporal one (the rest the neighbourhood's spatial one;
 // DenoiseRectify says why half).
 #ifndef DENOISE_RECTIFY_TEMPORAL_WEIGHT
@@ -233,24 +190,6 @@
 // docs/stochastic_lighting.md): it takes ~17 frames of halving to fade. 0 drops it.
 #ifndef DENOISE_RECTIFY_MIN_LENGTH
 #define DENOISE_RECTIFY_MIN_LENGTH 1.0f
-#endif
-// Change-aware rectification (docs/stochastic_lighting.md "Denoiser switches"). 1: the history is shortened where
-// the 5x5 neighbourhood's compressed mean has changed, judged by a fast average of it (weight DENOISE_CHANGE_FAST_WEIGHT)
-// against a slow one that follows the history's own length: like with like, so spatial structure (an edge, a shadow's
-// border) is no evidence, and several frames' evidence, so one noisy frame is none either. The history is kept in full up
-// to DENOISE_CHANGE_SIGMA standard deviations of their difference and shortened to one frame at DENOISE_CHANGE_SIGMA_RESET.
-// The per-pixel test above (DENOISE_RECTIFY) still applies on top, at DENOISE_RECTIFY_SIGMA. 0: the per-pixel test alone.
-#ifndef DENOISE_CHANGE_DETECT
-#define DENOISE_CHANGE_DETECT 0
-#endif
-#ifndef DENOISE_CHANGE_FAST_WEIGHT
-#define DENOISE_CHANGE_FAST_WEIGHT 0.25f
-#endif
-#ifndef DENOISE_CHANGE_SIGMA
-#define DENOISE_CHANGE_SIGMA 2.0f
-#endif
-#ifndef DENOISE_CHANGE_SIGMA_RESET
-#define DENOISE_CHANGE_SIGMA_RESET 4.0f
 #endif
 // The spike limit (below, where it is applied): on or off, how many times the neighbourhood's brightest sample the history
 // may reach, and the fraction of lit samples a neighbourhood needs before it applies.
@@ -272,15 +211,8 @@
 #ifndef DENOISE_DEPTH_TOLERANCE
 #define DENOISE_DEPTH_TOLERANCE 0.05f
 #endif
-// Overhaul phase 1 (docs/stochastic_lighting.md): surface consistency.
-// 1: a reprojection tap also needs last frame's surface there to lie on this pixel's plane: its distance from the plane
-// through this point, along the geometric normal (from this frame's depth, so normal maps and their jitter play no part),
-// within DENOISE_PLANE_TOLERANCE of the view depth. The 5% depth test alone accepts 50 cm at 10 m, across leaves, railings
-// and edges. 0: the depth test alone. Off: it halved the sweep's stuck blocks but added slow noise with still lights (32x32
-// +5%) and in the camera flight (paired 32x32 |d| +29%); at 0.03 the gain mostly went too.
-#ifndef DENOISE_REPROJECT_PLANE
-#define DENOISE_REPROJECT_PLANE 0
-#endif
+// View 6 only: how far off this pixel's plane last frame's surface at a reprojection tap may lie, relative to the view depth. The
+// plane is through this point along the geometric normal (from this frame's depth, so normal maps and their jitter play no part).
 #ifndef DENOISE_PLANE_TOLERANCE
 #define DENOISE_PLANE_TOLERANCE 0.01f
 #endif
@@ -299,16 +231,6 @@
 #endif
 #ifndef DENOISE_RECEIVER_PEAK_WEIGHT
 #define DENOISE_RECEIVER_PEAK_WEIGHT 0.25f
-#endif
-// Reduced resolution: rectification judges the reconstructed signal, the value the history accumulates (the weighted mean
-// of four samples, DENOISE_RECONSTRUCT_MEAN), instead of one sample chosen at random. The history keeps that value's
-// compressed moments in the change history (so DENOISE_CHANGE_DETECT and DENOISE_BOUND_CHANGE must be off), and the
-// neighbourhood's side is the same kind of value: the 16 2x2 means of its 5x5 samples. The raw-sample moments stay what
-// the spatial filter's noise estimate comes from. 0: rectification on the raw-sample moments. Off: alone it was neutral on
-// trails and 0.25% brighter with still lights, but with DENOISE_RECEIVER_STATS rectification grew too lax (the `off` scene's
-// excess +57%, stuck blocks +64%).
-#ifndef DENOISE_RECONSTRUCT_MOMENTS
-#define DENOISE_RECONSTRUCT_MOMENTS 0
 #endif
 // 1: the history is rounded to fp16 stochastically (unbiased whatever the store's rounding mode).
 #ifndef DENOISE_STOCHASTIC_ROUNDING
@@ -370,9 +292,9 @@
 //   5: the composite left as it is, for captures after DLSS: ::Diffuse holds the denoised total (rgb; ::Specular's rgb is 0,
 //      and the deferred pass adds the two) with the noisy total luminance in its alpha, and ::Specular's alpha holds the
 //      temporal pass's result before the spatial filter (luminance, remodulated).
-//   6: cross-surface history (DENOISE_REPROJECT_PLANE): ::Diffuse holds the denoised total luminance (r), the share of the
-//      reprojected history's weight that the depth test accepted but that lies off this pixel's plane (g; whether or not
-//      DENOISE_REPROJECT_PLANE then rejects it), the temporal pass's result (b) and the noisy total luminance (a); ::Specular
+//   6: cross-surface history: ::Diffuse holds the denoised total luminance (r), the share of the
+//      reprojected history's weight that the depth test accepted but that lies off this pixel's plane (g;
+//      DENOISE_PLANE_TOLERANCE), the temporal pass's result (b) and the noisy total luminance (a); ::Specular
 //      is 0. Set on both denoiser pipelines: the temporal pass hands the share over in the variance texture's g, and the
 //      spatial filter's specular luminance stop takes diffuse's variance meanwhile. The composite is not valid.
 //   7: the paired ratio's denominator ("The paired ratio" above; 0 unless paired): ::Diffuse holds the temporal pass's
@@ -392,9 +314,6 @@
 #endif
 #if DENOISE_DEBUG_VIEW && defined(DENOISE_DEBUG_PAIR)
 #error DENOISE_DEBUG_VIEW and DENOISE_DEBUG_PAIR both write the spatial pass's output
-#endif
-#if DENOISE_RECONSTRUCT_MOMENTS && (DENOISE_BOUND_CHANGE || DENOISE_CHANGE_DETECT)
-#error DENOISE_RECONSTRUCT_MOMENTS keeps its moments in the change history
 #endif
 
 #define DENOISE_TILE 8
@@ -594,9 +513,7 @@ groupshared float3 gs_diffuse[DENOISE_SHARED_SLOTS]; // Demodulated.
 groupshared float3 gs_specular[DENOISE_SHARED_SLOTS];
 groupshared float3 gs_compressed[DENOISE_SHARED_SLOTS]; // Diffuse, specular, valid.
 groupshared float gs_bound[DENOISE_SHARED_SLOTS]; // Selection's unshadowed bound (0 where invalid, or paired).
-#if DENOISE_PAIRED_AVAILABLE
 groupshared float2 gs_unshadowed[DENOISE_SHARED_SLOTS]; // Paired: x, diffuse and specular (0 where invalid).
-#endif
 #if DENOISE_NORMALIZE_GUIDE_WEIGHTS
 groupshared float2 gs_sampleGuide[DENOISE_SAMPLE_REGION * DENOISE_SAMPLE_REGION]; // Downsampled: the guide where each sample was taken.
 #endif
@@ -612,44 +529,17 @@ struct DenoiseHistory
     float3 value; // Demodulated.
     float length;
     float2 moments; // Of the compressed luminance.
-    float2 area; // The neighbourhood's compressed mean: slow (over the history's length) and fast averages.
+    // The change history: diffuse's holds the paired ratio's unshadowed history (diffuse, specular), specular's the log2 of the
+    // history's average guide (diffuse, specular).
+    float2 area;
 };
-
-// Change-aware rectification: how long the history may stay given how far the neighbourhood's fast average (this frame's
-// mean included) has moved from its slow one. The noise of each is the variance of one frame's neighbourhood mean (the
-// per-sample variance, as in DenoiseRectify, over the sample count) times an exponential average's factor a / (2 - a).
-float DenoiseChangeLimit(DenoiseHistory history, float neighbourhoodMean, float neighbourhoodVariance, float count)
-{
-#if DENOISE_CHANGE_DETECT
-    if (history.length > 0.0f)
-    {
-        const float fastWeight = max(DENOISE_CHANGE_FAST_WEIGHT, 1.0f / (history.length + 1.0f));
-        const float slowWeight = 1.0f / history.length;
-        const float fast = lerp(history.area.y, neighbourhoodMean, fastWeight);
-        const float temporalVariance = max(history.moments.y - history.moments.x * history.moments.x, 0.0f);
-        const float frameVariance = 0.5f * (neighbourhoodVariance + temporalVariance) / max(count, 1.0f);
-        const float deviation = sqrt(frameVariance * (fastWeight / (2.0f - fastWeight) + slowWeight / (2.0f - slowWeight))) + 1e-3f;
-        const float distance = abs(fast - history.area.x) / deviation;
-        return lerp(1.0f, DENOISE_MAX_HISTORY, saturate((DENOISE_CHANGE_SIGMA_RESET - distance) / (DENOISE_CHANGE_SIGMA_RESET - DENOISE_CHANGE_SIGMA)));
-    }
-#endif
-    return DENOISE_MAX_HISTORY;
-}
-
-// The averages after this frame, with the history's new length.
-float2 DenoiseChangeBlend(float2 area, float neighbourhoodMean, float length)
-{
-    const float slowWeight = 1.0f / length;
-    return float2(lerp(area.x, neighbourhoodMean, slowWeight), lerp(area.y, neighbourhoodMean, max(DENOISE_CHANGE_FAST_WEIGHT, slowWeight)));
-}
 
 // The unshadowed bound (DENOISE_BOUND above): scales both histories so that their remodulated luminance stays under the
 // margin times the neighbourhood's largest bound.
-// guide: the output pixel's (DenoiseGuide), 1 when not normalized.
-void DenoiseApplyBound(inout DenoiseHistory diffuse, inout DenoiseHistory specular, DenoiseSurface surface, float boundMax, float2 guide)
+void DenoiseApplyBound(inout DenoiseHistory diffuse, inout DenoiseHistory specular, DenoiseSurface surface, float boundMax)
 {
 #if DENOISE_BOUND
-    const float modulated = DenoiseLuminance(diffuse.value * surface.diffuseAlbedo * guide.x + specular.value * surface.specularAlbedo * guide.y);
+    const float modulated = DenoiseLuminance(diffuse.value * surface.diffuseAlbedo + specular.value * surface.specularAlbedo);
     const float limit = DENOISE_BOUND_MARGIN * boundMax + 1e-4f;
     if (modulated > limit)
     {
@@ -690,8 +580,8 @@ DenoiseHistory DenoiseRectify(DenoiseHistory history, float neighbourhoodMean, f
 
 #if STOCHASTIC_SIGNATURE_LOWRES
 // Light-mixture confidence per 4x4 block (STOCHASTIC_SIGNATURE_LOWRES). The history's mixture for the block whose top-left pixel
-// is blockPixel, reprojected bilinearly in the low-resolution grid through the motion at the block's centre, and renormalized
-// (so a tap that holds no light, sky or an unlit texel, dilutes nothing); false where there is none. Also this frame's block
+// is blockPixel, reprojected to the nearest block of the low-resolution grid through the motion at the block's centre, and
+// renormalized; false where there is none. Also this frame's block
 // signature. With DENOISE_MIXTURE_KEEP 0 the thread that writes the block's mixture after its blend recomputes it (when the pass
 // sat at 168 registers and within 48 bytes of a groupshared occupancy step, holding it cost 0.15 ms; docs/stochastic_lighting.md
 // "Overhaul phase 5"); since the performance pass (88 registers, 4,608 bytes) it keeps the packed texel instead (below).
@@ -705,6 +595,7 @@ uint2 DenoiseBlockMixtureTexel(int2 blockPixel, int2 screen)
     const float2 resolution = float2(screen);
     const float2 uv = (float2(centerPixel) + 0.5f) / resolution;
     const float2 previousNdc = float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f) - StochasticLoadMotion(uint2(centerPixel));
+    // The block centre's position last frame, in pixels (continuous), then in the low-resolution grid's texels.
     const float2 previousCenter = float2(previousNdc.x * 0.5f + 0.5f, 0.5f - previousNdc.y * 0.5f) * resolution
         + (float2(blockPixel) + 0.5f * STOCHASTIC_SIGNATURE_BLOCK - (float2(centerPixel) + 0.5f));
     const float2 lowPosition = previousCenter / STOCHASTIC_SIGNATURE_BLOCK - 0.5f;
@@ -734,40 +625,10 @@ bool DenoiseBlockMixture(int2 blockPixel, int2 screen, out float4 historyLow, ou
     {
         return false;
     }
-        RWTexture2D<uint2> previousMixture = ResourceDescriptorHeap[STOCHASTIC_DENOISE_PREVIOUS_MIXTURE_UAV];
-    const int2 lowSize = (screen + STOCHASTIC_SIGNATURE_BLOCK - 1) / STOCHASTIC_SIGNATURE_BLOCK;
-    const int2 centerPixel = min(blockPixel + 2, screen - 1);
-    const float2 resolution = float2(screen);
-    const float2 uv = (float2(centerPixel) + 0.5f) / resolution;
-    const float2 previousNdc = float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f) - StochasticLoadMotion(uint2(centerPixel));
-    // The block centre's position last frame, in pixels (continuous), then in the low-resolution grid's texels.
-    const float2 previousCenter = float2(previousNdc.x * 0.5f + 0.5f, 0.5f - previousNdc.y * 0.5f) * resolution
-        + (float2(blockPixel) + 0.5f * STOCHASTIC_SIGNATURE_BLOCK - (float2(centerPixel) + 0.5f));
-    const float2 lowPosition = previousCenter / STOCHASTIC_SIGNATURE_BLOCK - 0.5f;
-#if !DENOISE_MIXTURE_BILINEAR
-    {
-        // The nearest block's: one load (a block is 4 pixels; the confidence is per block anyway).
-        const uint2 packed = DenoiseBlockMixtureTexel(blockPixel, screen);
-        historyLow = StochasticUnpackShares(packed.x);
-        historyHigh = StochasticUnpackShares(packed.y);
-    }
-#else
-    const float2 lowBase = floor(lowPosition);
-    const float2 lowFraction = lowPosition - lowBase;
-    [unroll]
-    for (uint tap = 0; tap < 4u; ++tap)
-    {
-        // Clamped, with no weight outside the grid (a `continue` here costs far more than the loads).
-        const int2 offset = int2(tap & 1u, tap >> 1u);
-        const int2 unclamped = int2(lowBase) + offset;
-        const int2 coordinate = clamp(unclamped, int2(0, 0), lowSize - 1);
-        const float weight = all(coordinate == unclamped)
-            ? (offset.x ? lowFraction.x : 1.0f - lowFraction.x) * (offset.y ? lowFraction.y : 1.0f - lowFraction.y) : 0.0f;
-        const uint2 packed = previousMixture[coordinate];
-        historyLow += StochasticUnpackShares(packed.x) * weight;
-        historyHigh += StochasticUnpackShares(packed.y) * weight;
-    }
-#endif
+    // The nearest block's: one load (a block is 4 pixels; the confidence is per block anyway).
+    const uint2 packed = DenoiseBlockMixtureTexel(blockPixel, screen);
+    historyLow = StochasticUnpackShares(packed.x);
+    historyHigh = StochasticUnpackShares(packed.y);
     const float total = dot(historyLow + historyHigh, 1.0f);
     const bool known = total > 1e-3f;
     historyLow = known ? historyLow / total : 0.0f;
@@ -780,13 +641,9 @@ bool DenoiseBlockMixture(int2 blockPixel, int2 screen, out float4 historyLow, ou
 // derived here rather than kept from earlier in the pass, which held 8 more registers through it).
 // DENOISE_MIXTURE_KEEP (docs/stochastic_lighting.md): the writer keeps the history's packed
 // texel and the block's signature from the start of the pass (four registers, in the block's top-left thread) instead of
-// reprojecting again; the same values. Nearest-block mode only.
+// reprojecting again; the same values.
 #ifndef DENOISE_MIXTURE_KEEP
 #define DENOISE_MIXTURE_KEEP 1
-#endif
-#if DENOISE_MIXTURE_BILINEAR
-#undef DENOISE_MIXTURE_KEEP
-#define DENOISE_MIXTURE_KEEP 0
 #endif
 
 void DenoiseWriteBlockMixtureKept(int2 pixel, float weight, float u, bool reprojected, uint2 packed, uint2 signature)
@@ -882,7 +739,7 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
     // The inputs are radiance / guide (above, "Guide-normalized accumulation"); nothing below but the bound needs to know.
     const bool normalized = (STOCHASTIC_FLAGS & STOCHASTIC_FLAG_NORMALIZE) != 0u;
     // The noisy alphas hold the unshadowed estimate x (above, "The paired ratio"), not the bound.
-    const bool paired = DENOISE_PAIRED_AVAILABLE && normalized && (STOCHASTIC_FLAGS & STOCHASTIC_FLAG_PAIRED) != 0u;
+    const bool paired = normalized && (STOCHASTIC_FLAGS & STOCHASTIC_FLAG_PAIRED) != 0u;
     // Light-mixture confidence (above): only with the guide, which writes the signature.
     const bool mixture = normalized && (STOCHASTIC_FLAGS & STOCHASTIC_FLAG_MIXTURE) != 0u;
     // Visibility gradients (above): the estimator's held gradient, with the guide too.
@@ -919,9 +776,7 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
         gs_specular[slot] = s;
         gs_compressed[slot] = float3(DenoiseCompress(DenoiseLuminance(d)), DenoiseCompress(DenoiseLuminance(s)), neighbour.valid ? 1.0f : 0.0f);
         gs_bound[slot] = neighbour.valid && !paired ? noisyDiffuse[cell].a : 0.0f;
-#if DENOISE_PAIRED_AVAILABLE
         gs_unshadowed[slot] = neighbour.valid && paired ? max(float2(noisyDiffuse[cell].a, noisySpecular[cell].a), 0.0f) : 0.0f;
-#endif
 #if DENOISE_NORMALIZE_GUIDE_WEIGHTS
         if (downsampled)
         {
@@ -1071,9 +926,7 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
 #endif
                 meanDiffuse += gs_diffuse[slot] * w.x;
                 meanSpecular += gs_specular[slot] * w.y;
-#if DENOISE_PAIRED_AVAILABLE
                 meanUnshadowed += gs_unshadowed[slot] * w;
-#endif
                 guideTotal += w;
             }
             // A lobe whose four guides are all 0 has no ratio to give (and its output is 0).
@@ -1095,29 +948,21 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
     }
     const float3 currentDiffuse = reconstructed ? reconstructedDiffuse : gs_diffuse[sourceSlot];
     const float3 currentSpecular = reconstructed ? reconstructedSpecular : gs_specular[sourceSlot];
-#if DENOISE_PAIRED_AVAILABLE
     const float2 currentUnshadowed = reconstructed ? reconstructedUnshadowed : gs_unshadowed[sourceSlot];
-#else
-    const float2 currentUnshadowed = 0.0f;
-#endif
     const float2 currentCompressed = gs_compressed[sourceSlot].xy;
     float2 sum = 0.0f, sum2 = 0.0f, peak = 0.0f, lit = 0.0f;
     float count = 0.0f, boundMax = 0.0f;
-    // Only the radiance path, DENOISE_NORMALIZE_BOUND, DENOISE_BOUND_CHANGE and view 4 read boundMax: normalized, the 25 taps'
+    // Only the radiance path and view 4 read boundMax: normalized, the 25 taps'
     // bounds are not loaded (DENOISE_SKIP_UNUSED_BOUND, docs/stochastic_lighting.md).
-    const bool usesBound = !DENOISE_SKIP_UNUSED_BOUND || !normalized || DENOISE_NORMALIZE_BOUND || DENOISE_BOUND_CHANGE || DENOISE_DEBUG_VIEW == 4;
+    const bool usesBound = !DENOISE_SKIP_UNUSED_BOUND || !normalized || DENOISE_DEBUG_VIEW == 4;
 #if DENOISE_RECEIVER_STATS
     // The same, weighted by each sample's agreement with this pixel's surface (DENOISE_RECEIVER_STATS).
     float2 receiverSum = 0.0f, receiverSum2 = 0.0f, receiverPeak = 0.0f, receiverLit = 0.0f;
     float receiverWeight = 0.0f, receiverWeight2 = 0.0f, receiverBound = 0.0f, receiverPeakCount = 0.0f;
 #endif
-#if DENOISE_RECONSTRUCT_MOMENTS
-    float2 cellLuminance[25];
-    float cellWeight[25];
-#endif
     // DENOISE_STATS_ROW_LOOP (docs/stochastic_lighting.md): the rows as a loop, so at most a
     // row's groupshared loads are in flight (unrolled, all 25 taps' are: the pass's register peak).
-#if DENOISE_STATS_ROW_LOOP && !DENOISE_RECONSTRUCT_MOMENTS
+#if DENOISE_STATS_ROW_LOOP
     [loop]
 #else
     [unroll]
@@ -1151,11 +996,6 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
                 receiverPeakCount += 1.0f;
             }
 #endif
-#if DENOISE_RECONSTRUCT_MOMENTS
-            const int cell = (y + DENOISE_BORDER) * 5 + x + DENOISE_BORDER;
-            cellLuminance[cell] = float2(DenoiseLuminance(gs_diffuse[neighbourSlot]), DenoiseLuminance(gs_specular[neighbourSlot]));
-            cellWeight[cell] = w;
-#endif
         }
     }
     float2 neighbourhoodMean = sum / max(count, 1.0f);
@@ -1188,44 +1028,6 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
 #endif
     }
 #endif
-    // Rectification's statistics. With DENOISE_RECONSTRUCT_MOMENTS and reduced resolution, of the reconstructed signal: the
-    // compressed luminance of each 2x2 mean of the 5x5 samples (the 16 of them overlap, so they count as a quarter as many).
-    float2 rectifyMean = neighbourhoodMean;
-    float2 rectifyVariance = neighbourhoodVariance;
-    float rectifyCount = count;
-#if DENOISE_RECONSTRUCT_MOMENTS
-    if (downsampled)
-    {
-        float2 boxSum = 0.0f, boxSum2 = 0.0f;
-        float boxWeight = 0.0f;
-        [unroll]
-        for (int by = 0; by < 4; ++by)
-        {
-            [unroll]
-            for (int bx = 0; bx < 4; ++bx)
-            {
-                const int cell = by * 5 + bx;
-                const float w0 = cellWeight[cell], w1 = cellWeight[cell + 1], w2 = cellWeight[cell + 5], w3 = cellWeight[cell + 6];
-                const float total = w0 + w1 + w2 + w3;
-                if (total > 0.0f)
-                {
-                    const float2 mean = (cellLuminance[cell] * w0 + cellLuminance[cell + 1] * w1 + cellLuminance[cell + 5] * w2 + cellLuminance[cell + 6] * w3) / total;
-                    const float2 c = float2(DenoiseCompress(mean.x), DenoiseCompress(mean.y));
-                    const float w = 0.25f * total;
-                    boxSum += c * w;
-                    boxSum2 += c * c * w;
-                    boxWeight += w;
-                }
-            }
-        }
-        if (boxWeight > 0.0f)
-        {
-            rectifyMean = boxSum / boxWeight;
-            rectifyVariance = max(boxSum2 / boxWeight - rectifyMean * rectifyMean, 0.0f);
-            rectifyCount = max(count * 0.25f, 1.0f);
-        }
-    }
-#endif
 
     // ---- Last frame's history, by four bilinear taps each validated against the surface it was made for.
     DenoiseHistory previousDiffuse = (DenoiseHistory)0;
@@ -1253,7 +1055,7 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
         const float expectedDepth = -previousPosition.z;
         float weightSum = 0.0f;
         float4 diffuseSum = 0.0f, specularSum = 0.0f, momentsSum = 0.0f, changeSum = 0.0f;
-#if DENOISE_REPROJECT_PLANE || DENOISE_DEBUG_VIEW == 6
+#if DENOISE_DEBUG_VIEW == 6
         // This point's plane in last frame's view space: the geometric normal, from this frame's depth, rotated there.
         const float3 normalVS = DenoiseGeometricNormal(pixel, surface.depth, screen, camera);
         const float3 previousNormal = mul(mul(normalVS, (float3x3)camera.viewInverse), (float3x3)camera.prevView);
@@ -1275,7 +1077,7 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
                 continue;
             }
             const float weight = (offset.x ? fraction.x : 1.0f - fraction.x) * (offset.y ? fraction.y : 1.0f - fraction.y);
-#if DENOISE_REPROJECT_PLANE || DENOISE_DEBUG_VIEW == 6
+#if DENOISE_DEBUG_VIEW == 6
             {
                 // Last frame's surface at the tap, against this point's plane (both in last frame's view space).
                 const float3 tapPosition = DenoiseViewPosition(float2(coordinate), asfloat(stored.x), resolution, camera);
@@ -1283,19 +1085,13 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
                     && abs(dot(previousNormal, tapPosition - previousPosition)) > DENOISE_PLANE_TOLERANCE * max(expectedDepth, 1e-3f);
                 depthAcceptedWeight += weight;
                 crossWeight += offPlane ? weight : 0.0f;
-#if DENOISE_REPROJECT_PLANE
-                if (offPlane)
-                {
-                    continue;
-                }
-#endif
             }
 #endif
             weightSum += weight;
             diffuseSum += previousHistoryDiffuse[coordinate] * weight;
             specularSum += previousHistorySpecular[coordinate] * weight;
             momentsSum += previousHistoryMoments[coordinate] * weight;
-#if DENOISE_CHANGE_DETECT || DENOISE_BOUND_CHANGE || DENOISE_RECONSTRUCT_MOMENTS || DENOISE_NORMALIZE_TEMPORAL_WEIGHTS
+#if DENOISE_NORMALIZE_TEMPORAL_WEIGHTS
             changeSum += previousHistoryChange[coordinate] * weight;
 #endif
             if (fullResolutionMixture)
@@ -1382,36 +1178,15 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
         }
         signaturePacked = StochasticPackSignature(signatureLow, signatureHigh, 0.5f, 0.5f);
     }
-    float historyBound = boundMax; // The bound the history stands for (DENOISE_BOUND_CHANGE).
-#if DENOISE_BOUND_CHANGE
-    if (previousDiffuse.length > 0.0f || previousSpecular.length > 0.0f)
-    {
-        historyBound = previousDiffuse.area.x;
-#if (DENOISE_BOUND_CHANGE & 2)
-        // Drops within DENOISE_BOUND_CHANGE_TOLERANCE are the bound's own noise (the sampled pixel of each 2x2 moves every
-        // frame, and the hidden lights are estimated): not scaled, or each dip would darken the history for good.
-        const float fall = min(DENOISE_BOUND_CHANGE_TOLERANCE * (boundMax + DENOISE_BOUND_CHANGE_FLOOR) / (historyBound + DENOISE_BOUND_CHANGE_FLOOR), 1.0f);
-        previousDiffuse.value *= fall;
-        previousSpecular.value *= fall;
-        historyBound *= fall;
-#endif
-#if (DENOISE_BOUND_CHANGE & 1)
-        const float ratio = (max(boundMax, historyBound) + DENOISE_BOUND_CHANGE_FLOOR) / (min(boundMax, historyBound) + DENOISE_BOUND_CHANGE_FLOOR);
-        const float cap = DENOISE_MAX_HISTORY / max(ratio / DENOISE_BOUND_CHANGE_TOLERANCE, 1.0f);
-        previousDiffuse.length = min(previousDiffuse.length, cap);
-        previousSpecular.length = min(previousSpecular.length, cap);
-#endif
-    }
-#endif
 #if DENOISE_DEBUG_VIEW == 4
     // Diagnostic: the bound's grip on the reprojected history, before the clamp (the spatial pass shows it).
     const float debugBoundRatio = DenoiseLuminance(previousDiffuse.value * surface.diffuseAlbedo + previousSpecular.value * surface.specularAlbedo)
         / (DENOISE_BOUND_MARGIN * boundMax + 1e-4f);
     const float2 debugBound = min(float2(debugBoundRatio, boundMax), DENOISE_FP16_LIMIT);
 #endif
-    if (!normalized || (DENOISE_NORMALIZE_BOUND && !paired)) // Paired, the alphas hold no bound.
+    if (!normalized)
     {
-        DenoiseApplyBound(previousDiffuse, previousSpecular, surface, boundMax, DenoiseGuide(pixel, normalized));
+        DenoiseApplyBound(previousDiffuse, previousSpecular, surface, boundMax);
     }
     if (!sourceValid)
     {
@@ -1420,12 +1195,8 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
         historyDiffuse[pixel] = float4(DenoiseRoundToHalf(min(previousDiffuse.value, DENOISE_FP16_LIMIT), u), previousDiffuse.length);
         historySpecular[pixel] = float4(DenoiseRoundToHalf(min(previousSpecular.value, DENOISE_FP16_LIMIT), u), previousSpecular.length);
         historyMoments[pixel] = float4(previousDiffuse.moments, previousSpecular.moments);
-#if DENOISE_BOUND_CHANGE
-        historyChange[pixel] = float4(historyBound, 0.0f, 0.0f, 0.0f);
-#else
         // (DENOISE_NORMALIZE_TEMPORAL_WEIGHTS: the history's log2 guide, in zw, unchanged with it.)
         historyChange[pixel] = float4(previousDiffuse.area, previousSpecular.area);
-#endif
         const float2 historyVariance = max(float2(previousDiffuse.moments.y - previousDiffuse.moments.x * previousDiffuse.moments.x,
             previousSpecular.moments.y - previousSpecular.moments.x * previousSpecular.moments.x), 0.0f);
         const float2 historySlope = 0.6931472f * (1.0f + float2(DenoiseLuminance(previousDiffuse.value), DenoiseLuminance(previousSpecular.value)));
@@ -1451,25 +1222,10 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
         }
         return;
     }
-    // The change test reads the history as reprojected, before the per-pixel test shortens it.
-    const float changeLimitDiffuse = DenoiseChangeLimit(previousDiffuse, neighbourhoodMean.x, neighbourhoodVariance.x, count);
-    const float changeLimitSpecular = DenoiseChangeLimit(previousSpecular, neighbourhoodMean.y, neighbourhoodVariance.y, count);
-#if DENOISE_RECONSTRUCT_MOMENTS
-    // On the reconstructed signal's moments (kept in area); the raw-sample moments carry on for the noise estimate.
-    {
-        DenoiseHistory reconstructedDiffuse = previousDiffuse;
-        DenoiseHistory reconstructedSpecular = previousSpecular;
-        reconstructedDiffuse.moments = previousDiffuse.area;
-        reconstructedSpecular.moments = previousSpecular.area;
-        previousDiffuse.length = DenoiseRectify(reconstructedDiffuse, rectifyMean.x, rectifyVariance.x, rectifyCount).length;
-        previousSpecular.length = DenoiseRectify(reconstructedSpecular, rectifyMean.y, rectifyVariance.y, rectifyCount).length;
-    }
-#else
-    previousDiffuse = DenoiseRectify(previousDiffuse, rectifyMean.x, rectifyVariance.x, rectifyCount);
-    previousSpecular = DenoiseRectify(previousSpecular, rectifyMean.y, rectifyVariance.y, rectifyCount);
-#endif
-    previousDiffuse.length = min(previousDiffuse.length, changeLimitDiffuse);
-    previousSpecular.length = min(previousSpecular.length, changeLimitSpecular);
+    previousDiffuse = DenoiseRectify(previousDiffuse, neighbourhoodMean.x, neighbourhoodVariance.x, count);
+    previousSpecular = DenoiseRectify(previousSpecular, neighbourhoodMean.y, neighbourhoodVariance.y, count);
+    previousDiffuse.length = min(previousDiffuse.length, DENOISE_MAX_HISTORY);
+    previousSpecular.length = min(previousSpecular.length, DENOISE_MAX_HISTORY);
     // Visibility gradients (above): the held gradient of this pixel's cell; 1 unless on.
     float visibilityConfidence = 1.0f;
     if (gradient)
@@ -1501,12 +1257,6 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
             luminanceSpecular > limit.y ? limit.y / luminanceSpecular : 1.0f);
         previousDiffuse.value *= spikeScale.x;
         previousSpecular.value *= spikeScale.y;
-#if DENOISE_PAIRED_SPIKE
-        if (paired)
-        {
-            previousDiffuse.area *= spikeScale; // Paired: the unshadowed history (diffuse, specular) with it.
-        }
-#endif
     }
 #endif
 
@@ -1578,25 +1328,11 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
     historyDiffuse[pixel] = float4(DenoiseRoundToHalf(min(diffuse, DENOISE_FP16_LIMIT), u), lengthDiffuse);
     historySpecular[pixel] = float4(DenoiseRoundToHalf(min(specular, DENOISE_FP16_LIMIT), u), lengthSpecular);
     historyMoments[pixel] = float4(momentsDiffuse, momentsSpecular);
-#if DENOISE_CHANGE_DETECT
-    historyChange[pixel] = float4(DenoiseChangeBlend(previousDiffuse.area, neighbourhoodMean.x, lengthDiffuse),
-        DenoiseChangeBlend(previousSpecular.area, neighbourhoodMean.y, lengthSpecular));
-#elif DENOISE_BOUND_CHANGE
-    historyChange[pixel] = float4(min(lerp(historyBound, boundMax, 1.0f / lengthDiffuse), DENOISE_FP16_LIMIT), 0.0f, 0.0f, 0.0f);
-#elif DENOISE_NORMALIZE_TEMPORAL_WEIGHTS
+#if DENOISE_NORMALIZE_TEMPORAL_WEIGHTS
     // r, g: paired, the unshadowed history (rounded as the numerator is, so its expectation survives fp16); else 0.
     historyChange[pixel] = float4(DenoiseRoundToHalf(float3(min(unshadowed, DENOISE_FP16_LIMIT), 0.0f), u).xy, historyGuideLog);
-#elif DENOISE_PAIRED_AVAILABLE
+#else
     historyChange[pixel] = float4(DenoiseRoundToHalf(float3(min(unshadowed, DENOISE_FP16_LIMIT), 0.0f), u).xy, 0.0f, 0.0f);
-#elif DENOISE_RECONSTRUCT_MOMENTS
-    {
-        // The reconstructed value's compressed moments (the raw sample's at full resolution, where the two are the same).
-        const float2 reconstructedCompressed = reconstructed
-            ? float2(DenoiseCompress(DenoiseLuminance(currentDiffuse)), DenoiseCompress(DenoiseLuminance(currentSpecular))) : currentCompressed;
-        historyChange[pixel] = float4(
-            lerp(previousDiffuse.area, float2(reconstructedCompressed.x, reconstructedCompressed.x * reconstructedCompressed.x), 1.0f / lengthDiffuse),
-            lerp(previousSpecular.area, float2(reconstructedCompressed.y, reconstructedCompressed.y * reconstructedCompressed.y), 1.0f / lengthSpecular));
-    }
 #endif
     varianceOutput[pixel] = min(compressedVariance * slope * slope, DENOISE_FP16_LIMIT);
 #if DENOISE_DEBUG_VIEW == 4
@@ -1712,7 +1448,7 @@ void StochasticDenoiseSpatialCS(uint3 id : SV_DispatchThreadID)
     // Paired (docs/stochastic_lighting.md "The paired ratio"): the unshadowed history H_X (the change history's r, g), filtered
     // with each lobe's own tap weights, which look at geometry and the numerator only, so the two keep their covariance.
     const bool normalized = (STOCHASTIC_FLAGS & STOCHASTIC_FLAG_NORMALIZE) != 0u;
-    const bool paired = DENOISE_PAIRED_AVAILABLE && normalized && (STOCHASTIC_FLAGS & STOCHASTIC_FLAG_PAIRED) != 0u;
+    const bool paired = normalized && (STOCHASTIC_FLAGS & STOCHASTIC_FLAG_PAIRED) != 0u;
     RWTexture2D<float4> historyChange = ResourceDescriptorHeap[STOCHASTIC_DENOISE_HISTORY_CHANGE_UAV];
     const float2 centerUnshadowed = paired ? historyChange[pixel].xy : 0.0f;
     float2 unshadowed = centerUnshadowed * float2(weightDiffuse, weightSpecular);

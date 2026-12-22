@@ -42,16 +42,11 @@
 #ifndef STOCHASTIC_GUIDING
 #define STOCHASTIC_GUIDING 1
 #endif
-// 1: the hidden draw's offset is per pixel instead of per tile (docs/stochastic_lighting.md "Bounded candidates"): less
-// correlated error between a tile's pixels, for about 3 ms at 1024 lights at full resolution. For A/B with pso.recompile.
 // 1: each pixel's set numbers are taken in increasing order, (j + t) / N with t = frac(N v), the same strata as
 // frac(v + j / N) reordered: sample j of every lane takes the directional set first, then the listed, then the unlisted, so
 // a wave's lanes trace sun rays together and local rays together (docs/stochastic_lighting.md "Reduced resolution").
 #ifndef STOCHASTIC_SORTED_SETS
 #define STOCHASTIC_SORTED_SETS 1
-#endif
-#ifndef STOCHASTIC_DRAW_OFFSET_PER_PIXEL
-#define STOCHASTIC_DRAW_OFFSET_PER_PIXEL 0
 #endif
 // Reprojection holds when last frame's surface there was this close in view depth (relative) and normal.
 #define STOCHASTIC_REPROJECTION_DEPTH_TOLERANCE 0.1f
@@ -408,11 +403,7 @@ void StochasticSelectCS(uint3 id : SV_DispatchThreadID, uint3 groupId : SV_Group
         // One offset per tile and frame, not per pixel: pixels that share a cluster then draw the same entries, so a wave's
         // loads of grid indices and light records coincide (per-pixel offsets cost 3 ms at 1024 lights). Each pixel's offset is
         // still uniform and independent of its other numbers, which is all the estimate needs.
-#if STOCHASTIC_DRAW_OFFSET_PER_PIXEL
-        StochasticRng tileRng = StochasticRngCreate(pixel, STOCHASTIC_FRAME, 7u);
-#else
         StochasticRng tileRng = StochasticRngCreate(groupId.xy, STOCHASTIC_FRAME, 7u);
-#endif
         const float drawOffset = StochasticRngNext(tileRng) * drawStride;
         // The listed set: the reprojected list's entries, each evaluated (a listed light that doesn't reach this pixel gets
         // weight 0). An entry whose generation differs is another light that has since taken the slot: not listed, and

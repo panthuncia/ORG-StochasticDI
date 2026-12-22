@@ -217,12 +217,9 @@ void StochasticGuideSum(StochasticSurface surface, StochasticHostGuideContext co
 #define GUIDE_FAR_FLOOR 0.05f
 // The box's half-diagonal is at least this (metres), so a group of one pixel still has a scale.
 #define GUIDE_MIN_RADIUS 1e-3f
-// The far lights' specular. 0: smooth, max(0, N0 . G) / pi in the guide's demodulated domain, with no structure of its own at
-// pixel scale: the ratio of sums then blurs their highlights as the unnormalized denoiser does, instead of imprinting the
-// virtual light's one highlight where the real lights have many. 1: the virtual light's specular through the BRDF.
-#ifndef STOCHASTIC_GUIDE_FAR_SPECULAR
-#define STOCHASTIC_GUIDE_FAR_SPECULAR 0
-#endif
+// The far lights' specular is smooth: max(0, N0 . G) / pi in the guide's demodulated domain, with no structure of its own at
+// pixel scale. The ratio of sums then blurs their highlights as the unnormalized denoiser does, instead of imprinting a virtual
+// light's one highlight where the real lights have many.
 
 // Pixels whose froxel holds at most this many lights evaluate them all exactly, without the group's walk (at 16 lights, nearly
 // every froxel): the far field pays only where there are lights to save.
@@ -385,10 +382,9 @@ void GuideAddFar(StochasticHostLight light, uint lightIndex, GuideSlot slot, flo
 }
 
 // The far field at a surface point, offset from the slot's centre: G expanded there, as a white directional light of radiance
-// |G| from G / |G|, shaded. Adds radiance to diffuse (and to specular with STOCHASTIC_GUIDE_FAR_SPECULAR 1); returns the smooth
-// specular (demodulated) for 0.
+// |G| from G / |G|, shaded. Adds radiance to diffuse; returns the smooth specular (demodulated).
 float GuideFarLight(StochasticSurface surface, StochasticHostGuideContext context, GuideSlot slot, float3 offset, float3 g, float3 jacobianDiagonal,
-    float3 jacobianOff, float3 diffuseAlbedo, float3 specularAlbedo, inout float3 diffuse, inout float3 specular)
+    float3 jacobianOff, float3 diffuseAlbedo, inout float3 diffuse)
 {
     const float3 here = g + float3(
         jacobianDiagonal.x * offset.x + jacobianOff.x * offset.y + jacobianOff.y * offset.z,
@@ -405,13 +401,8 @@ float GuideFarLight(StochasticSurface surface, StochasticHostGuideContext contex
     // A floor independent of the normal: where the pixel's normal faces away from G but not from every far light, the guide
     // must not be 0 (a lobe whose guide is 0 is written as 0 and loses its light; 0.1% of pixels at 64 lights without it).
     diffuse += max(c.diffuse, 0.0f) + (GUIDE_FAR_FLOOR / PI) * radiance * diffuseAlbedo;
-#if STOCHASTIC_GUIDE_FAR_SPECULAR
-    specular += max(c.specular, 0.0f) + (GUIDE_FAR_FLOOR / PI) * radiance * specularAlbedo;
-    return 0.0f;
-#else
     const float3 normal = all(slot.normal == 0.0f) ? surface.normal : slot.normal;
     return max(dot(normal, here), GUIDE_FAR_FLOOR * radiance) * (1.0f / PI);
-#endif
 }
 
 [numthreads(8, 8, 1)]
@@ -710,7 +701,7 @@ void StochasticGuideCS(uint3 id : SV_DispatchThreadID, uint3 threadId : SV_Group
 
     // ---- Per pixel.
     float3 diffuse = 0.0f, specular = 0.0f;
-    float smoothSpecular = 0.0f; // Demodulated (STOCHASTIC_GUIDE_FAR_SPECULAR 0).
+    float smoothSpecular = 0.0f; // Demodulated.
     float4 bucketsLow = 0.0f, bucketsHigh = 0.0f;
     // Demodulated as the denoiser demodulates (DenoiseLoadSurface), by the same textures at the same pixel.
     float3 diffuseAlbedo = 1.0f, specularAlbedo = 1.0f;
@@ -767,7 +758,7 @@ void StochasticGuideCS(uint3 id : SV_DispatchThreadID, uint3 threadId : SV_Group
             smoothSpecular = GuideFarLight(surface, context, slotData, surface.position - slotData.center,
                 float3(gs_far[farBase], gs_far[farBase + 1u], gs_far[farBase + 2u]),
                 float3(gs_far[farBase + 3u], gs_far[farBase + 4u], gs_far[farBase + 5u]),
-                float3(gs_far[farBase + 6u], gs_far[farBase + 7u], gs_far[farBase + 8u]), diffuseAlbedo, specularAlbedo, diffuse, specular);
+                float3(gs_far[farBase + 6u], gs_far[farBase + 7u], gs_far[farBase + 8u]), diffuseAlbedo, diffuse);
             if (mixture)
             {
                 bucketsLow += float4(gs_far[farBase + 9u], gs_far[farBase + 10u], gs_far[farBase + 11u], gs_far[farBase + 12u]);
