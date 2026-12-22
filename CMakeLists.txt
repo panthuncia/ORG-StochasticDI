@@ -10,16 +10,21 @@ cmake_minimum_required(VERSION 3.21)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     project(ORGStochasticLighting LANGUAGES C CXX)
     enable_testing()
-    # Standalone, OpenRenderGraph and ORGModuleServices come from source trees.
-    set(ORGSTOCHASTIC_OPENRENDERGRAPH_DIR "${CMAKE_CURRENT_LIST_DIR}/external/OpenRenderGraph" CACHE PATH "OpenRenderGraph source tree")
-    set(ORGSTOCHASTIC_MODULE_SERVICES_DIR "${CMAKE_CURRENT_LIST_DIR}/external/ORGModuleServices" CACHE PATH "ORGModuleServices source tree")
-    if(NOT TARGET OpenRenderGraph::OpenRenderGraph)
-        add_subdirectory("${ORGSTOCHASTIC_OPENRENDERGRAPH_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/_deps/OpenRenderGraph")
-    endif()
-    if(NOT TARGET ORGModuleServices::ORGModuleServices)
-        add_subdirectory("${ORGSTOCHASTIC_MODULE_SERVICES_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/_deps/ORGModuleServices")
-    endif()
 endif()
+
+# OpenRenderGraph and ORGModuleServices: the host's targets, or the source trees ORG_OPENRENDERGRAPH_DIR and ORG_MODULE_SERVICES_DIR
+# name (the same two variables for every ORG module).
+if(NOT TARGET ORGModuleServices::ORGModuleServices)
+    set(ORG_MODULE_SERVICES_DIR "" CACHE PATH "ORGModuleServices source tree")
+    if(NOT EXISTS "${ORG_MODULE_SERVICES_DIR}/cmake/OrgModule.cmake")
+        message(FATAL_ERROR "ORGStochasticLighting needs ORGModuleServices, and there is no target ORGModuleServices::ORGModuleServices. Either add "
+            "OpenRenderGraph and ORGModuleServices to the build before ORGStochasticLighting, or set ORG_MODULE_SERVICES_DIR to its source tree "
+            "(https://github.com/panthuncia/ORGModuleServices); it is \"${ORG_MODULE_SERVICES_DIR}\".")
+    endif()
+    set(ORG_MODULE_SERVICES_CMAKE_DIR "${ORG_MODULE_SERVICES_DIR}/cmake")
+endif()
+include("${ORG_MODULE_SERVICES_CMAKE_DIR}/OrgModule.cmake")
+org_module_dependencies(ORGStochasticLighting)
 
 add_library(ORGStochasticLighting STATIC
     include/ORGStochasticDI/StochasticLighting.h
@@ -41,6 +46,7 @@ endif()
 #   <dir>/                the kernels (pipelines name them StochasticShaders/stochasticSelect.hlsl, ...)
 #   <dir>/include/        stochasticCommon.hlsli, stochasticSplit.hlsli
 #   <dir>/RootConstants/  stochasticLightingRootConstants.h (shared with the C++)
+#   <dir>/fallback/       StochasticHost/, the module's own implementations of the host's interfaces
 set(STOCHASTIC_SHADER_FILES
     "${CMAKE_CURRENT_LIST_DIR}/shaders/stochasticDenoise.hlsl"
     "${CMAKE_CURRENT_LIST_DIR}/shaders/stochasticGuide.hlsl"
@@ -53,34 +59,38 @@ set(STOCHASTIC_SHADER_INCLUDE_FILES
     "${CMAKE_CURRENT_LIST_DIR}/shaders/include/stochasticSplit.hlsli")
 set(STOCHASTIC_ROOT_CONSTANT_FILES
     "${CMAKE_CURRENT_LIST_DIR}/include/ORGStochasticDI/RootConstants/stochasticLightingRootConstants.h")
-target_sources(ORGStochasticLighting PRIVATE ${STOCHASTIC_SHADER_FILES} ${STOCHASTIC_SHADER_INCLUDE_FILES})
-set_source_files_properties(${STOCHASTIC_SHADER_FILES} ${STOCHASTIC_SHADER_INCLUDE_FILES} PROPERTIES HEADER_FILE_ONLY ON)
-# Global properties, because hosts call stochastic_stage_module_shaders from their own directories.
-set_property(GLOBAL PROPERTY STOCHASTIC_SHADER_FILES ${STOCHASTIC_SHADER_FILES})
-set_property(GLOBAL PROPERTY STOCHASTIC_SHADER_INCLUDE_FILES ${STOCHASTIC_SHADER_INCLUDE_FILES})
-set_property(GLOBAL PROPERTY STOCHASTIC_ROOT_CONSTANT_FILES ${STOCHASTIC_ROOT_CONSTANT_FILES})
+# The module's own implementations of the host's interfaces, for a host that has nothing better yet (README.md, "Host functions").
+set(STOCHASTIC_SHADER_FALLBACK_FILES
+    "${CMAKE_CURRENT_LIST_DIR}/shaders/fallback/StochasticHost/stochastic_lights.hlsli"
+    "${CMAKE_CURRENT_LIST_DIR}/shaders/fallback/StochasticHost/stochastic_surface.hlsli"
+    "${CMAKE_CURRENT_LIST_DIR}/shaders/fallback/StochasticHost/stochastic_visibility.hlsli")
+target_sources(ORGStochasticLighting PRIVATE ${STOCHASTIC_SHADER_FILES} ${STOCHASTIC_SHADER_INCLUDE_FILES} ${STOCHASTIC_SHADER_FALLBACK_FILES})
+set_source_files_properties(${STOCHASTIC_SHADER_FILES} ${STOCHASTIC_SHADER_INCLUDE_FILES} ${STOCHASTIC_SHADER_FALLBACK_FILES} PROPERTIES HEADER_FILE_ONLY ON)
+org_module_shader_files(Stochastic "" ${STOCHASTIC_SHADER_FILES})
+org_module_shader_files(Stochastic "include" ${STOCHASTIC_SHADER_INCLUDE_FILES})
+org_module_shader_files(Stochastic "RootConstants" ${STOCHASTIC_ROOT_CONSTANT_FILES})
+org_module_shader_files(Stochastic "fallback/StochasticHost" ${STOCHASTIC_SHADER_FALLBACK_FILES})
 
 # stochastic_stage_module_shaders(<target> <stage dir>): stages the shaders into <stage dir> before <target> builds.
 function(stochastic_stage_module_shaders target stage_dir)
-    get_property(STOCHASTIC_SHADER_FILES GLOBAL PROPERTY STOCHASTIC_SHADER_FILES)
-    get_property(STOCHASTIC_SHADER_INCLUDE_FILES GLOBAL PROPERTY STOCHASTIC_SHADER_INCLUDE_FILES)
-    get_property(STOCHASTIC_ROOT_CONSTANT_FILES GLOBAL PROPERTY STOCHASTIC_ROOT_CONSTANT_FILES)
-    string(MAKE_C_IDENTIFIER "${target}" _id)
-    set(_stamp "${CMAKE_CURRENT_BINARY_DIR}/${_id}_StochasticShaders.stamp")
-    add_custom_command(
-        OUTPUT "${_stamp}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${stage_dir}/include" "${stage_dir}/RootConstants"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${STOCHASTIC_SHADER_FILES} "${stage_dir}"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${STOCHASTIC_SHADER_INCLUDE_FILES} "${stage_dir}/include"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${STOCHASTIC_ROOT_CONSTANT_FILES} "${stage_dir}/RootConstants"
-        COMMAND "${CMAKE_COMMAND}" -E touch "${_stamp}"
-        DEPENDS ${STOCHASTIC_SHADER_FILES} ${STOCHASTIC_SHADER_INCLUDE_FILES} ${STOCHASTIC_ROOT_CONSTANT_FILES}
-        COMMENT "Staging the stochastic lighting module's shaders for ${target}"
-        VERBATIM)
-    add_custom_target(${_id}_StochasticShaders DEPENDS "${_stamp}")
-    add_dependencies(${target} ${_id}_StochasticShaders)
+    org_module_stage_shaders(Stochastic "${target}" "${stage_dir}")
 endfunction()
 
-# The boundary: nothing here includes a host's headers or names a host resource.
-add_test(NAME StochasticModuleBoundaryAudit
-    COMMAND "${CMAKE_COMMAND}" "-DSTOCHASTIC_MODULE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}" -P "${CMAKE_CURRENT_LIST_DIR}/cmake/StochasticModuleBoundaryAudit.cmake")
+# The boundary: nothing here includes a host's or another module's headers, or names a host resource.
+org_module_switch(ORGSTOCHASTIC_BUILD_TESTS "Build ORGStochasticLighting's tests")
+if(ORGSTOCHASTIC_BUILD_TESTS)
+    # Every pipeline compiled against the fallback interfaces alone. Left out without a DXC to compile with.
+    find_program(ORGSTOCHASTIC_DXC dxc HINTS "${ORG_RUNTIME_DIR}" "${CMAKE_CURRENT_LIST_DIR}/../../BasicRenderer" DOC "dxc 1.10 or later, for StochasticFallbackCompileTest")
+    if(ORGSTOCHASTIC_DXC)
+        add_test(NAME StochasticFallbackCompileTest
+            COMMAND "${CMAKE_COMMAND}"
+                "-DDXC=${ORGSTOCHASTIC_DXC}"
+                "-DMODULE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
+                "-DMODULE_SERVICES_SHADERS=${ORG_MODULE_SERVICES_SHADER_DIR}"
+                "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/StochasticFallbackCompileTest"
+                -P "${CMAKE_CURRENT_LIST_DIR}/cmake/StochasticFallbackCompileTest.cmake")
+    else()
+        message(STATUS "StochasticFallbackCompileTest: left out (no dxc; set ORGSTOCHASTIC_DXC)")
+    endif()
+    org_module_boundary_audit(StochasticModuleBoundaryAudit INCLUDE_PREFIX ORGStochasticDI/ SHADER_PREFIXES StochasticShaders/ ORGModuleServices/ StochasticHost/stochastic_)
+endif()

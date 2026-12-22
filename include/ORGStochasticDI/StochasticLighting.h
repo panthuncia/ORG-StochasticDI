@@ -38,7 +38,8 @@ namespace org::stochasticdi {
 inline constexpr std::string_view kShaderPrefix = "StochasticShaders/";
 // The prefix of the host's implementations of the module's HLSL interfaces (stochastic_lights.hlsli, stochastic_surface.hlsli,
 // stochastic_visibility.hlsli): the module's shaders include them under it, and the host registers it for the folder its
-// implementations are in.
+// implementations are in. README.md ("Host functions") lists what they define; the module's own trivial ones are staged under
+// fallback/StochasticHost/.
 inline constexpr std::string_view kHostShaderPrefix = "StochasticHost/";
 
 // What the passes read of the host each frame: the host makes one per frame, when it makes the frame's host data, and carries it there
