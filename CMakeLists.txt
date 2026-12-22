@@ -1,7 +1,7 @@
 # ORGStochasticLighting: stochastic (MegaLights-style) direct lighting for OpenRenderGraph hosts. It builds as a subdirectory of
 # a host (BasicRenderer adds it) or on its own.
 #
-# Target ORGStochasticLighting::StochasticLighting: stochastic::MakeExtension (StochasticLighting/StochasticLighting.h) adds the
+# Target ORGStochasticLighting::StochasticLighting: stochastic::MakeExtension (ORGStochasticDI/StochasticLighting.h) adds the
 # guide, the estimator's selection, trace and shading (or the brute-force reference) and the denoiser. Its C++ includes
 # OpenRenderGraph, ORGModuleServices and its own headers; its shaders include each other, the module ABI (ORGModuleServices/)
 # and the host's three interface implementations (StochasticHost/stochastic_*.hlsli, on the host's include path).
@@ -22,8 +22,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 add_library(ORGStochasticLighting STATIC
-    include/StochasticLighting/StochasticLighting.h
-    include/StochasticLighting/RootConstants/stochasticLightingRootConstants.h
+    include/ORGStochasticDI/StochasticLighting.h
+    include/ORGStochasticDI/RootConstants/stochasticLightingRootConstants.h
     src/StochasticFrameCheck.h
     src/StochasticResources.h
     src/StochasticResources.cpp
@@ -52,7 +52,7 @@ set(STOCHASTIC_SHADER_INCLUDE_FILES
     "${CMAKE_CURRENT_LIST_DIR}/shaders/include/stochasticCommon.hlsli"
     "${CMAKE_CURRENT_LIST_DIR}/shaders/include/stochasticSplit.hlsli")
 set(STOCHASTIC_ROOT_CONSTANT_FILES
-    "${CMAKE_CURRENT_LIST_DIR}/include/StochasticLighting/RootConstants/stochasticLightingRootConstants.h")
+    "${CMAKE_CURRENT_LIST_DIR}/include/ORGStochasticDI/RootConstants/stochasticLightingRootConstants.h")
 target_sources(ORGStochasticLighting PRIVATE ${STOCHASTIC_SHADER_FILES} ${STOCHASTIC_SHADER_INCLUDE_FILES})
 set_source_files_properties(${STOCHASTIC_SHADER_FILES} ${STOCHASTIC_SHADER_INCLUDE_FILES} PROPERTIES HEADER_FILE_ONLY ON)
 # Global properties, because hosts call stochastic_stage_module_shaders from their own directories.

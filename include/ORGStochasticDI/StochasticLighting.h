@@ -32,7 +32,7 @@
 namespace org { class RenderPassBuilder; using PassBuilder = RenderPassBuilder; }
 namespace org::modules { class IModuleHost; }
 
-namespace stochastic {
+namespace org::stochasticdi {
 
 // The prefix the module's shaders are named and included under: its shader root.
 inline constexpr std::string_view kShaderPrefix = "StochasticShaders/";
@@ -42,7 +42,7 @@ inline constexpr std::string_view kShaderPrefix = "StochasticShaders/";
 inline constexpr std::string_view kHostShaderPrefix = "StochasticHost/";
 
 // What the passes read of the host each frame: the host makes one per frame, when it makes the frame's host data, and carries it there
-// (ORGModuleServices/Modules/HostFrame.h: its IHostExecutionData answers Get<std::shared_ptr<const stochastic::Frame>>()).
+// (ORGModuleServices/Modules/HostFrame.h: its IHostExecutionData answers Get<std::shared_ptr<const org::stochasticdi::Frame>>()).
 struct Frame {
     uint32_t width = 0, height = 0;        // the render resolution: every input and output is this size
     uint64_t frameNumber = 0;              // increments by one per frame: random sequences and history parity follow it
@@ -146,4 +146,4 @@ namespace res {
     inline constexpr std::string_view Guide = "Stochastic::Guide";
 } // namespace res
 
-} // namespace stochastic
+} // namespace org::stochasticdi

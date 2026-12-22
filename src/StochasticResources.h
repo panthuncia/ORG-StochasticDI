@@ -7,9 +7,9 @@
 #include "Resources/Buffers/Buffer.h"
 #include "Resources/PixelBuffer.h"
 
-#include <StochasticLighting/RootConstants/stochasticLightingRootConstants.h>
+#include <ORGStochasticDI/RootConstants/stochasticLightingRootConstants.h>
 
-namespace stochastic::detail {
+namespace org::stochasticdi::detail {
 
 // What the passes share across frames (docs/stochastic_lighting.md). Pairs are ping-ponged by the frame number's parity: frame
 // n writes [n & 1] and reads [(n & 1) ^ 1]. Made at graph build, at render resolution.
@@ -57,4 +57,4 @@ struct Resources {
     static std::shared_ptr<Resources> Create(uint32_t width, uint32_t height, bool denoise, uint32_t downsample, uint32_t slotCapacity);
 };
 
-} // namespace stochastic::detail
+} // namespace org::stochasticdi::detail

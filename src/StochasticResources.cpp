@@ -1,6 +1,6 @@
 #include "StochasticResources.h"
 
-namespace stochastic::detail {
+namespace org::stochasticdi::detail {
 
 namespace {
 
@@ -104,4 +104,4 @@ std::shared_ptr<Resources> Resources::Create(uint32_t width, uint32_t height, bo
     return resources;
 }
 
-} // namespace stochastic::detail
+} // namespace org::stochasticdi::detail

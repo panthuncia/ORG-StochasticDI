@@ -8,7 +8,7 @@ A brute-force reference takes every candidate and averages over frames, to check
 The module owns the estimator, the denoiser and their resources. The host owns what a light is, what a surface is, how light
 reflects, which lights may reach a point, and how to trace a visibility ray.
 
-- `ORGStochasticLighting::StochasticLighting` (`include/StochasticLighting/StochasticLighting.h`):
+- `ORGStochasticLighting::StochasticLighting` (`include/ORGStochasticDI/StochasticLighting.h`):
   - `stochastic::MakeExtension(Options)` builds a graph extension. Its passes, in order at `Options::insertPoint`, are the guide
     (with the denoiser), the estimator's selection, trace and shading (or the reference), and the denoiser's temporal and spatial
     passes.

@@ -5,9 +5,9 @@
 
 #include <spdlog/spdlog.h>
 
-#include <StochasticLighting/StochasticLighting.h>
+#include <ORGStochasticDI/StochasticLighting.h>
 
-namespace stochastic::detail {
+namespace org::stochasticdi::detail {
 
 // The size one graph's resources were made at (Options::renderSize, read at the build), which its frames must have. A frame of
 // another size would read and write past the resources, or leave part of them stale, with no sign of it. The first such frame
@@ -34,4 +34,4 @@ private:
     mutable std::atomic<bool> m_reported{ false };
 };
 
-} // namespace stochastic::detail
+} // namespace org::stochasticdi::detail

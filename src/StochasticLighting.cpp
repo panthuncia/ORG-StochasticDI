@@ -1,4 +1,4 @@
-#include <StochasticLighting/StochasticLighting.h>
+#include <ORGStochasticDI/StochasticLighting.h>
 
 #include <algorithm>
 #include <array>
@@ -25,7 +25,7 @@
 #include "StochasticFrameCheck.h"
 #include "StochasticResources.h"
 
-namespace stochastic {
+namespace org::stochasticdi {
 
 namespace {
 
@@ -43,7 +43,7 @@ struct Shared {
 
     // The frame, or null when the host posts none or it is of another size than the resources: the passes skip it.
     std::shared_ptr<const Frame> ReadFrame(const org::IHostExecutionData* hostData) const {
-        auto frame = stochastic::ReadFrame(hostData);
+        auto frame = org::stochasticdi::ReadFrame(hostData);
         return frame && frameSize.Accepts(*frame) ? frame : nullptr;
     }
 
@@ -814,4 +814,4 @@ std::unique_ptr<org::IRenderGraphExtension> MakeExtension(Options options) {
     return std::make_unique<Extension>(std::move(options));
 }
 
-} // namespace stochastic
+} // namespace org::stochasticdi

@@ -42,7 +42,7 @@
 #ifdef __cplusplus
 #include <cstdint>
 #include <ORGModuleServices/Modules/SceneContracts.h>
-namespace stochastic {
+namespace org::stochasticdi {
 // The frame's constants (Frame), a constant buffer one pass uploads each frame.
 struct alignas(16) StochasticFrameConstants {
     org::modules::scene::Camera camera;
@@ -52,7 +52,7 @@ struct alignas(16) StochasticFrameConstants {
     uint32_t pad;
 };
 static_assert(sizeof(StochasticFrameConstants) == 752);
-} // namespace stochastic
+} // namespace org::stochasticdi
 #else
 #include "ORGModuleServices/Modules/orgSceneContracts.hlsli"
 struct StochasticFrameConstants
