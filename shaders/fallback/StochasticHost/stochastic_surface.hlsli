@@ -6,11 +6,6 @@
 // which the host declares on the surface's passes with Options::declareSurface. Included from
 // StochasticShaders/include/stochasticCommon.hlsli, after StochasticHost/stochastic_lights.hlsli.
 
-// The guide divides by it (stochasticGuide.hlsl).
-#ifndef PI
-#define PI STOCHASTIC_PI
-#endif
-
 struct StochasticHostSurface
 {
     float3 position;       // world space

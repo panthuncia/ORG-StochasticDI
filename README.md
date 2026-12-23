@@ -128,9 +128,6 @@ member.
 | `bool StochasticHostSurfaceWide(uint2 pixel)` | **Optional**: only with `Options::wideSurfaceClass`. Whether class 3 takes a complex pixel. | S |
 | `StochasticHostSurface StochasticHostSurfaceWithNormal(StochasticHostSurface surface, float3 normal)` | **Optional**: only where a host compiles the guide with `STOCHASTIC_GUIDE_NORMAL` 1 and `STOCHASTIC_GUIDE_FAR_FIELD` 0. The surface with another unit normal. | G |
 
-`PI` must be defined after this file is included: the guide divides by it. A host whose headers do not define it adds
-`#define PI STOCHASTIC_PI`.
-
 The file sees `STOCHASTIC_SURFACE_CLASS` (1, 2 or 3; undefined without surface classes) and `STOCHASTIC_WIDE_SURFACE_CLASS` (defined to 1
 in selection with the wide class), and may compile a smaller surface by them.
 

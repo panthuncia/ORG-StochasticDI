@@ -400,9 +400,9 @@ float GuideFarLight(StochasticSurface surface, StochasticHostGuideContext contex
         c.diffuse, c.specular);
     // A floor independent of the normal: where the pixel's normal faces away from G but not from every far light, the guide
     // must not be 0 (a lobe whose guide is 0 is written as 0 and loses its light; 0.1% of pixels at 64 lights without it).
-    diffuse += max(c.diffuse, 0.0f) + (GUIDE_FAR_FLOOR / PI) * radiance * diffuseAlbedo;
+    diffuse += max(c.diffuse, 0.0f) + (GUIDE_FAR_FLOOR / STOCHASTIC_PI) * radiance * diffuseAlbedo;
     const float3 normal = all(slot.normal == 0.0f) ? surface.normal : slot.normal;
-    return max(dot(normal, here), GUIDE_FAR_FLOOR * radiance) * (1.0f / PI);
+    return max(dot(normal, here), GUIDE_FAR_FLOOR * radiance) * (1.0f / STOCHASTIC_PI);
 }
 
 [numthreads(8, 8, 1)]
