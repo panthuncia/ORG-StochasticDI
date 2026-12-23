@@ -236,7 +236,7 @@
 #ifndef DENOISE_STOCHASTIC_ROUNDING
 #define DENOISE_STOCHASTIC_ROUNDING 1
 #endif
-// Below this history length the spatial filter widens.
+// Below this history length the spatial filter takes the neighbourhood's variance, and its luminance stop fades out.
 #define DENOISE_SHORT_HISTORY 4.0f
 // Reduced-resolution reconstruction: a sample's weight for a pixel is its bilinear weight times its depth agreement (falling
 // linearly to 0 at this relative view-depth difference) times its normal agreement (the cosine to this power). Below the
@@ -1433,8 +1433,13 @@ void StochasticDenoiseSpatialCS(uint3 id : SV_DispatchThreadID)
     const float radiusDiffuse = DenoiseRadius(centerDiffuse.a);
     // Glossy specular keeps its detail: its radius shrinks with roughness.
     const float radiusSpecular = DenoiseRadius(centerSpecular.a) * saturate(surface.roughness * 2.0f);
-    const float sigmaDiffuse = 4.0f * sqrt(variance.x) + 1e-4f;
-    const float sigmaSpecular = 4.0f * sqrt(variance.y) + 1e-4f;
+    // The stop's strength, 1 / sigma, by history length: none for a new history (one frame's sample is noise: compared with it,
+    // dark samples reject bright neighbours more than the reverse, as the variance scales with the centre's luminance, which
+    // darkens the mean), full from DENOISE_SHORT_HISTORY frames on. A history of length 0 has no luminance
+    // to compare with at all.
+    const float2 stopStrength = saturate((float2(centerDiffuse.a, centerSpecular.a) - 1.0f) / (DENOISE_SHORT_HISTORY - 1.0f));
+    const float stopDiffuse = stopStrength.x / (4.0f * sqrt(variance.x) + 1e-4f);
+    const float stopSpecular = stopStrength.y / (4.0f * sqrt(variance.y) + 1e-4f);
 
     // One kernel, rotated per pixel and frame, instead of several a-trous iterations.
     const float angle = DenoiseIgn(float2(pixel), STOCHASTIC_FRAME) * 6.2831853f;
@@ -1481,14 +1486,14 @@ void StochasticDenoiseSpatialCS(uint3 id : SV_DispatchThreadID)
             const float geometry = exp(-abs(depth - surface.depth) / (0.02f * surface.depth + 1e-3f)) *
                 pow(saturate(dot(normal, surface.normal)), 32.0f);
             const float4 valueDiffuse = historyDiffuse[coordinate];
-            const float wd = valueDiffuse.a > 0.0f ? geometry * exp(-abs(DenoiseLuminance(valueDiffuse.rgb) - centerLuminanceDiffuse) / sigmaDiffuse) : 0.0f;
+            const float wd = valueDiffuse.a > 0.0f ? geometry * exp(-abs(DenoiseLuminance(valueDiffuse.rgb) - centerLuminanceDiffuse) * stopDiffuse) : 0.0f;
             diffuse += valueDiffuse.rgb * wd;
             weightDiffuse += wd;
             float ws = 0.0f;
             if (filterSpecular)
             {
                 const float4 valueSpecular = historySpecular[coordinate];
-                ws = valueSpecular.a > 0.0f ? geometry * exp(-abs(DenoiseLuminance(valueSpecular.rgb) - centerLuminanceSpecular) / sigmaSpecular) : 0.0f;
+                ws = valueSpecular.a > 0.0f ? geometry * exp(-abs(DenoiseLuminance(valueSpecular.rgb) - centerLuminanceSpecular) * stopSpecular) : 0.0f;
                 specular += valueSpecular.rgb * ws;
                 weightSpecular += ws;
             }
@@ -1533,7 +1538,7 @@ void StochasticDenoiseSpatialCS(uint3 id : SV_DispatchThreadID)
                 if (signal == 0u)
                 {
                     const float4 value = historyDiffuse[coordinate];
-                    const float weight = value.a > 0.0f ? geometry * exp(-abs(DenoiseLuminance(value.rgb) - centerLuminanceDiffuse) / sigmaDiffuse) : 0.0f;
+                    const float weight = value.a > 0.0f ? geometry * exp(-abs(DenoiseLuminance(value.rgb) - centerLuminanceDiffuse) * stopDiffuse) : 0.0f;
                     diffuse += value.rgb * weight;
                     weightDiffuse += weight;
                     if (paired)
@@ -1545,7 +1550,7 @@ void StochasticDenoiseSpatialCS(uint3 id : SV_DispatchThreadID)
                 else
                 {
                     const float4 value = historySpecular[coordinate];
-                    const float weight = value.a > 0.0f ? geometry * exp(-abs(DenoiseLuminance(value.rgb) - centerLuminanceSpecular) / sigmaSpecular) : 0.0f;
+                    const float weight = value.a > 0.0f ? geometry * exp(-abs(DenoiseLuminance(value.rgb) - centerLuminanceSpecular) * stopSpecular) : 0.0f;
                     specular += value.rgb * weight;
                     weightSpecular += weight;
                     if (paired)
