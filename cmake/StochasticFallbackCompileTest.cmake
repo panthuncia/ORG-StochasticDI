@@ -26,6 +26,8 @@ set(_pipelines
     "stochasticGuide.hlsl|StochasticGuideCS|cs_6_10"
     "stochasticGuide.hlsl|StochasticGuideCS|cs_6_10|STOCHASTIC_SURFACE_CLASS=1"
     "stochasticGuide.hlsl|StochasticGuideCS|cs_6_10|STOCHASTIC_SURFACE_CLASS=2"
+    "stochasticGuide.hlsl|StochasticGuideCS|cs_6_10|STOCHASTIC_SURFACE_CLASS=2|STOCHASTIC_WIDE_SURFACE_CLASS=1"
+    "stochasticGuide.hlsl|StochasticGuideCS|cs_6_10|STOCHASTIC_SURFACE_CLASS=3|STOCHASTIC_WIDE_SURFACE_CLASS=1"
     # Not a pipeline of its own: a host's define override (README.md, "Shaders") that alone calls StochasticHostSurfaceWithNormal.
     "stochasticGuide.hlsl|StochasticGuideCS|cs_6_10|STOCHASTIC_GUIDE_FAR_FIELD=0|STOCHASTIC_GUIDE_NORMAL=1"
     "stochasticSelect.hlsl|StochasticSelectCS|cs_6_10"

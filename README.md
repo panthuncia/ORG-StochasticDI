@@ -57,11 +57,11 @@ both. The surface interface then also implements `bool StochasticHostSurfaceComp
 which it is false, class 2 the rest; the guide splits by 8x8 group (a group with a complex pixel is class 2's), selection by
 pixel. The host may compile a cheaper surface for class 1. The results are those of one dispatch.
 
-With `Options::wideSurfaceClass` as well, selection compiles a third time, with `STOCHASTIC_SURFACE_CLASS` 3, and the surface
+With `Options::wideSurfaceClass` as well, both compile a third time, with `STOCHASTIC_SURFACE_CLASS` 3, and the surface
 interface implements `bool StochasticHostSurfaceWide(uint2 pixel)`. While `Options::wideSurfaceActive` returns true, a third
 dispatch takes the complex pixels for which it is true, and class 2 leaves them (`STOCHASTIC_FLAG_WIDE_SURFACES`). This lets the
 host give class 2 a smaller surface than its widest pixels need. Selection's surface is the estimate's, so the wide pixels need
-the full surface there. The guide keeps two classes, since it only guides.
+the full surface there. The guide only guides: with `STOCHASTIC_SURFACE_GUIDES` defined, the host may compile a smaller one.
 
 The shading convention is Unreal's MegaLights. A light's contribution is its unshadowed contribution times the visibility of one
 ray toward a point drawn uniformly from the solid angle its sphere subtends, or from a directional light's disc. So a lit,
@@ -125,7 +125,7 @@ member.
 | `bool StochasticHostEvaluateLightGuide(StochasticHostSurface surface, StochasticHostGuideContext context, StochasticHostLight light, bool fast, out float3 diffuse, out float3 specular, out float3 incident, out float3 toLight)` | As `StochasticHostEvaluateLight`, for the guide, and the light's `incident` light at the surface and unit direction `toLight`. An approximation is fine if it is deterministic, positive where the contribution is, and has its pixel-scale detail. `Frame::paired` needs the exact contribution. | G |
 | `void StochasticHostEvaluateDirectionalGuide(StochasticHostSurface surface, StochasticHostGuideContext context, float3 toLight, float radiance, bool fast, out float3 diffuse, out float3 specular)` | The same term for a white directional light of incident light `radiance` in each channel, from the unit direction `toLight`: many distant lights as one. | G |
 | `bool StochasticHostSurfaceComplex(uint2 pixel)` | **Optional**: only with `Options::surfaceClasses`. Whether class 2 takes the pixel. The pixel may be background. | G S |
-| `bool StochasticHostSurfaceWide(uint2 pixel)` | **Optional**: only with `Options::wideSurfaceClass`. Whether class 3 takes a complex pixel. | S |
+| `bool StochasticHostSurfaceWide(uint2 pixel)` | **Optional**: only with `Options::wideSurfaceClass`. Whether class 3 takes a complex pixel. | G S |
 | `StochasticHostSurface StochasticHostSurfaceWithNormal(StochasticHostSurface surface, float3 normal)` | **Optional**: only where a host compiles the guide with `STOCHASTIC_GUIDE_NORMAL` 1 and `STOCHASTIC_GUIDE_FAR_FIELD` 0. The surface with another unit normal. | G |
 
 The file sees `STOCHASTIC_SURFACE_CLASS` (1, 2 or 3; undefined without surface classes) and `STOCHASTIC_WIDE_SURFACE_CLASS` (defined to 1

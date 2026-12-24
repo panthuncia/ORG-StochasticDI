@@ -205,7 +205,7 @@ void StochasticSelectCS(uint3 id : SV_DispatchThreadID, uint3 groupId : SV_Group
     const uint2 pixel = StochasticDownsampledPixel(id.xy, STOCHASTIC_FRAME, downsample, screen);
 #if defined(STOCHASTIC_SURFACE_CLASS)
     // Each sampled pixel is one permutation's (threads out of bounds the simple one's). Nothing below needs the group.
-    if (!StochasticSelectionClassTakes(inBounds, pixel, STOCHASTIC_FLAGS))
+    if (StochasticPixelSurfaceClass(inBounds, pixel, STOCHASTIC_FLAGS) != STOCHASTIC_SURFACE_CLASS)
     {
         return;
     }

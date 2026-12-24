@@ -23,6 +23,7 @@
 // (STOCHASTIC_GUIDE_SIGNATURE_UAV, R32G32_UInt): each light's share of the pixel's light (GUIDE_SIGNATURE_MEASURE), summed into 8
 // buckets by light (StochasticSignatureBucket), a byte each; per pixel, or averaged per 4x4 block (STOCHASTIC_SIGNATURE_LOWRES).
 #define STOCHASTIC_USES_SURFACE 1
+#define STOCHASTIC_SURFACE_GUIDES 1
 #include "StochasticShaders/include/stochasticCommon.hlsli"
 
 // Which normal the guide's lights are evaluated with. 0: the shading normal (normal-mapped), exactly what the estimator's
@@ -259,7 +260,7 @@ groupshared uint gs_overflow; // More distinct slot keys than slots: every pixel
 groupshared uint gs_blockShares[4u * 4u];
 groupshared uint gs_blockCount[4u];
 #if defined(STOCHASTIC_SURFACE_CLASS)
-groupshared uint4 gs_complex[16]; // per thread, whether its pixel is complex (STOCHASTIC_SURFACE_CLASS)
+groupshared uint4 gs_class[16]; // per thread, a bit for its pixel's class (StochasticPixelSurfaceClass)
 #endif
 
 struct DirectLightContributionGuide
@@ -453,20 +454,19 @@ void StochasticGuideCS(uint3 id : SV_DispatchThreadID, uint3 threadId : SV_Group
         gs_overflow = 0u;
     }
 #if defined(STOCHASTIC_SURFACE_CLASS)
-    gs_complex[groupIndex >> 2u][groupIndex & 3u] = inside && StochasticHostSurfaceComplex(pixel) ? 1u : 0u;
+    gs_class[groupIndex >> 2u][groupIndex & 3u] = 1u << StochasticPixelSurfaceClass(inside, pixel, STOCHASTIC_FLAGS);
 #endif
     GroupMemoryBarrierWithGroupSync();
 #if defined(STOCHASTIC_SURFACE_CLASS)
-    // A group with a complex pixel is the complex permutation's, the rest the simple one's: each group runs once, with the
-    // pixels it has without classes. Uniform over the group, so no thread is left at a barrier.
+    // A group is the permutation's of its widest pixel: each group runs once, with the pixels it has without classes. Uniform over the group, so no thread is left at a barrier.
     {
         uint4 any = 0u;
         [unroll]
         for (uint k = 0; k < 16u; ++k)
         {
-            any |= gs_complex[k];
+            any |= gs_class[k];
         }
-        if (!StochasticSurfaceClassTakes(any.x + any.y + any.z + any.w != 0u))
+        if (firstbithigh(any.x | any.y | any.z | any.w) != STOCHASTIC_SURFACE_CLASS)
         {
             return;
         }

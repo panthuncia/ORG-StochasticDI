@@ -57,13 +57,11 @@ struct Shared {
     }
 
     // A kernel that reads the host's surface: one pipeline, or with Options::surfaceClasses the simple class's (named `name`) and
-    // the complex class's (`name` with ".Complex" before ".PSO"); with wide (selection, Options::wideSurfaceClass) also the wide
-    // class's (".Wide").
-    std::array<org::modules::ModulePipeline, 3> DeclareSurfaceKernel(const wchar_t* file, const wchar_t* entry, const std::string& name,
-        bool wide = false) const {
+    // the complex class's (`name` with ".Complex" before ".PSO"); with Options::wideSurfaceClass also the wide class's (".Wide").
+    std::array<org::modules::ModulePipeline, 3> DeclareSurfaceKernel(const wchar_t* file, const wchar_t* entry, const std::string& name) const {
         if (!options.surfaceClasses) return { Declare(file, entry, name), {}, {} };
         const std::string stem = name.substr(0, name.size() - 4);
-        wide = wide && options.wideSurfaceClass;
+        const bool wide = options.wideSurfaceClass;
         const auto defines = [wide](const wchar_t* surfaceClass) {
             std::vector<org::modules::PipelineShaderDefine> d{ { L"STOCHASTIC_SURFACE_CLASS", surfaceClass } };
             if (wide) d.push_back({ L"STOCHASTIC_WIDE_SURFACE_CLASS", L"1" });
@@ -71,6 +69,11 @@ struct Shared {
         };
         return { Declare(file, entry, name, defines(L"1")), Declare(file, entry, stem + ".Complex.PSO", defines(L"2")),
             wide ? Declare(file, entry, stem + ".Wide.PSO", defines(L"3")) : org::modules::ModulePipeline{} };
+    }
+
+    // Whether the wide class runs this frame (STOCHASTIC_FLAG_WIDE_SURFACES).
+    bool WideSurfacesRun() const {
+        return options.surfaceClasses && options.wideSurfaceClass && options.wideSurfaceActive && options.wideSurfaceActive();
     }
 
     // Options::visibilityDefines, for the kernels that include the visibility implementation.
@@ -126,6 +129,7 @@ struct GuideFrame {
 
 struct GuideBindings {
     org::modules::ModulePipeline pipeline, complexPipeline; // complexPipeline: Options::surfaceClasses
+    org::modules::ModulePipeline widePipeline;              // Options::wideSurfaceClass
     org::DeclaredViewToken frame, guide, signature;
 };
 
@@ -141,6 +145,7 @@ public:
         const auto pipelines = m_shared->DeclareSurfaceKernel(L"stochasticGuide.hlsl", L"StochasticGuideCS", "Stochastic.Guide.PSO");
         bindings.pipeline = pipelines[0];
         bindings.complexPipeline = pipelines[1];
+        bindings.widePipeline = pipelines[2];
         bindings.frame = builder.ConstantBuffer(m_shared->resources->frame).View();
         m_shared->DeclareHost(builder, true, true, false);
         builder.ShaderResource(org::Subresources(org::ResourceIdentifier{ in::LinearDepth }, org::Mip{ 0, 1 }));
@@ -151,6 +156,7 @@ public:
         builder.PreferQueue(org::QueueKind::Compute);
         m_pipeline = bindings.pipeline;
         m_complexPipeline = bindings.complexPipeline;
+        m_widePipeline = bindings.widePipeline;
         return bindings;
     }
 
@@ -174,6 +180,7 @@ public:
                 // The paired ratio divides by its own unshadowed estimate X and multiplies by the guide, so it needs G = E[X]:
                 // the exact guide, which the shader then walks in every froxel.
                 if (frame->paired) values.flags |= STOCHASTIC_FLAG_PAIRED;
+                if (m_shared->WideSurfacesRun()) values.flags |= STOCHASTIC_FLAG_WIDE_SURFACES;
             }
         }
         m_frame = values;
@@ -181,6 +188,7 @@ public:
     void Revision(std::vector<uint64_t>& out) const {
         org::modules::AppendPipelineRevision(out, m_pipeline);
         if (m_complexPipeline) org::modules::AppendPipelineRevision(out, m_complexPipeline);
+        if (m_widePipeline) org::modules::AppendPipelineRevision(out, m_widePipeline);
         out.push_back((uint64_t(m_frame.width) << 32u) | m_frame.height);
         out.push_back(m_frame.flags);
     }
@@ -196,15 +204,18 @@ public:
         constants[STOCHASTIC_ROOT_SIGNATURE_UAV] = recording.Index(bindings.signature);
         const uint32_t groupsX = (frame.width + STOCHASTIC_TILE_SIZE - 1u) / STOCHASTIC_TILE_SIZE;
         const uint32_t groupsY = (frame.height + STOCHASTIC_TILE_SIZE - 1u) / STOCHASTIC_TILE_SIZE;
-        // With surface classes, each group is the simple dispatch's or the complex one's: they write disjoint pixels.
+        // With surface classes, each group is one dispatch's: they write disjoint pixels.
         org::modules::record::DispatchCompute(recording, bindings.pipeline, constants, groupsX, groupsY);
         if (bindings.complexPipeline) org::modules::record::DispatchCompute(recording, bindings.complexPipeline, constants, groupsX, groupsY);
+        if (bindings.widePipeline && (frame.flags & STOCHASTIC_FLAG_WIDE_SURFACES)) {
+            org::modules::record::DispatchCompute(recording, bindings.widePipeline, constants, groupsX, groupsY);
+        }
     }
 
 private:
     std::shared_ptr<const Shared> m_shared;
     bool m_uploadsFrame = false;
-    org::modules::ModulePipeline m_pipeline, m_complexPipeline;
+    org::modules::ModulePipeline m_pipeline, m_complexPipeline, m_widePipeline;
     GuideFrame m_frame{};
 };
 
@@ -286,7 +297,7 @@ public:
                 m_shared->VisibilityDefines());
             break;
         case SampleKernel::Select: {
-            const auto pipelines = m_shared->DeclareSurfaceKernel(L"stochasticSelect.hlsl", L"StochasticSelectCS", "Stochastic.Select.PSO", true);
+            const auto pipelines = m_shared->DeclareSurfaceKernel(L"stochasticSelect.hlsl", L"StochasticSelectCS", "Stochastic.Select.PSO");
             bindings.pipeline = pipelines[0];
             bindings.complexPipeline = pipelines[1];
             bindings.widePipeline = pipelines[2];
@@ -521,10 +532,7 @@ private:
                     }
                 }
             }
-            if (m_shared->options.surfaceClasses && m_shared->options.wideSurfaceClass && m_shared->options.wideSurfaceActive
-                && m_shared->options.wideSurfaceActive()) {
-                run.flags |= STOCHASTIC_FLAG_WIDE_SURFACES;
-            }
+            if (m_shared->WideSurfacesRun()) run.flags |= STOCHASTIC_FLAG_WIDE_SURFACES;
             if (frame.guiding) {
                 run.flags |= STOCHASTIC_FLAG_GUIDING;
                 if (staged ? ranBefore : m_state->lastGuidedFrame + 1u == frame.frameNumber) run.flags |= STOCHASTIC_FLAG_HISTORY_VALID;
