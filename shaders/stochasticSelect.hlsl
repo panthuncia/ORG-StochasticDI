@@ -549,7 +549,8 @@ void StochasticSelectCS(uint3 id : SV_DispatchThreadID, uint3 groupId : SV_Group
         RWStructuredBuffer<uint> rayCounter = ResourceDescriptorHeap[STOCHASTIC_RAY_COUNTER_UAV];
         RWStructuredBuffer<uint3> rays = ResourceDescriptorHeap[STOCHASTIC_RAYS_UAV];
         const uint slotBase = (id.y * blocks.x + id.x) * sampleCount;
-        [unroll]
+        // A loop: the light's evaluation is most of this kernel, and unrolled it is compiled once per sample (D177).
+        [loop]
         for (uint k = 0; k < STOCHASTIC_MAX_SAMPLE_COUNT; ++k)
         {
             if (k >= sampleCount)
