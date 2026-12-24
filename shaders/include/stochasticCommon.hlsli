@@ -15,11 +15,8 @@
 //   STOCHASTIC_USES_LIGHTS      stochastic.lights      (StochasticHost/stochastic_lights.hlsli)
 //   STOCHASTIC_USES_SURFACE     stochastic.surface     (StochasticHost/stochastic_surface.hlsli; implies lights)
 //   STOCHASTIC_USES_VISIBILITY  stochastic.visibility  (StochasticHost/stochastic_visibility.hlsli; implies lights)
-// With Options::surfaceClasses the guide and selection compile twice, STOCHASTIC_SURFACE_CLASS 1 (the pixels the host's
-// surface calls simple) and 2 (the rest); the host's surface sees the define and may compile a cheaper surface for class 1.
-// With Options::wideSurfaceClass they compile a third time, STOCHASTIC_SURFACE_CLASS 3, for the complex pixels the host's
-// StochasticHostSurfaceWide calls wide (a larger surface than class 2 holds), and every permutation has
-// STOCHASTIC_WIDE_SURFACE_CLASS defined. The guide defines STOCHASTIC_SURFACE_GUIDES before including this: its surface only
+// With Options::surfaceClasses the guide and selection compile once per class, STOCHASTIC_SURFACE_CLASS 1 up; the host's
+// StochasticHostSurfaceClass gives each pixel's, and its surface sees the define and may compile one just large enough. The guide defines STOCHASTIC_SURFACE_GUIDES before including this: its surface only
 // guides, so the host may give it a smaller one than selection's.
 
 #include "ORGModuleServices/Modules/orgModuleAbi.hlsli"
@@ -336,22 +333,16 @@ bool StochasticLoadSurface(uint2 pixel, out StochasticSurface surface)
 }
 
 #if defined(STOCHASTIC_SURFACE_CLASS)
-// The class of a pixel: 1 simple, 2 complex, 3 wide. With the wide class running this frame (STOCHASTIC_FLAG_WIDE_SURFACES), class 3
-// has the complex pixels the host's surface calls wide; otherwise class 2 has every complex pixel. Selection splits by pixel, the
-// guide by 8x8 group, which takes the class of its widest pixel.
+// The class of a pixel, from 1: the host's, or the last that runs this frame (STOCHASTIC_FLAG_CLASSES_SHIFT) for a higher one.
+// Selection splits by pixel, the guide by 8x8 group, which takes its highest pixel's class.
 uint StochasticPixelSurfaceClass(bool inBounds, uint2 pixel, uint flags)
 {
-    if (!inBounds || !StochasticHostSurfaceComplex(pixel))
+    if (!inBounds)
     {
         return 1u;
     }
-#if defined(STOCHASTIC_WIDE_SURFACE_CLASS)
-    if ((flags & STOCHASTIC_FLAG_WIDE_SURFACES) != 0u && StochasticHostSurfaceWide(pixel))
-    {
-        return 3u;
-    }
-#endif
-    return 2u;
+    const uint running = max((flags >> STOCHASTIC_FLAG_CLASSES_SHIFT) & STOCHASTIC_FLAG_CLASSES_MASK, 1u);
+    return clamp(StochasticHostSurfaceClass(pixel), 1u, running);
 }
 #endif
 

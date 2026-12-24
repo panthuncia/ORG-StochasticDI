@@ -52,16 +52,17 @@ before `include/stochasticCommon.hlsli`. [Host functions](#host-functions) lists
 `BasicRenderer/shaders/host/stochastic/stochastic_*.hlsli` (its canonical surface and OpenPBR light loop, its `LightInfo` table and light grid,
 CLod's ray tracing scene), are a worked example.
 
-With `Options::surfaceClasses`, the guide and selection compile twice, with `STOCHASTIC_SURFACE_CLASS` 1 and 2, and dispatch
-both. The surface interface then also implements `bool StochasticHostSurfaceComplex(uint2 pixel)`. Class 1 takes the pixels for
-which it is false, class 2 the rest; the guide splits by 8x8 group (a group with a complex pixel is class 2's), selection by
-pixel. The host may compile a cheaper surface for class 1. The results are those of one dispatch.
+With `Options::surfaceClasses` (2 to 5), the guide and selection compile once per class, with `STOCHASTIC_SURFACE_CLASS` 1 up,
+and dispatch each. The surface interface then also implements `uint StochasticHostSurfaceClass(uint2 pixel)`, which gives each
+pixel's class; the guide splits by 8x8 group (a group is its highest class's), selection by pixel. So the host can compile a cheap
+surface for most pixels and larger ones for the rest, with the results of one dispatch. `Options::activeSurfaceClasses` says, per
+frame, how many of them run: put the classes that are rarely needed last, and pixels of a class that does not run are the last
+running one's. Selection's surface is the estimate's, so a class's surface must hold every pixel given it. The guide only guides:
+with `STOCHASTIC_SURFACE_GUIDES` defined, the host may compile a smaller one.
 
-With `Options::wideSurfaceClass` as well, both compile a third time, with `STOCHASTIC_SURFACE_CLASS` 3, and the surface
-interface implements `bool StochasticHostSurfaceWide(uint2 pixel)`. While `Options::wideSurfaceActive` returns true, a third
-dispatch takes the complex pixels for which it is true, and class 2 leaves them (`STOCHASTIC_FLAG_WIDE_SURFACES`). This lets the
-host give class 2 a smaller surface than its widest pixels need. Selection's surface is the estimate's, so the wide pixels need
-the full surface there. The guide only guides: with `STOCHASTIC_SURFACE_GUIDES` defined, the host may compile a smaller one.
+With `Options::simpleSurfaceGuides`, class 1's guide takes every pixel, and the host's class 1 surface must load something
+sensible for a complex pixel too. The guide's value then changes only the noise. The paired ratio (`Frame::paired`) needs the
+exact guide, so while it is on the guide runs per class.
 
 The shading convention is Unreal's MegaLights. A light's contribution is its unshadowed contribution times the visibility of one
 ray toward a point drawn uniformly from the solid angle its sphere subtends, or from a directional light's disc. So a lit,
@@ -124,12 +125,10 @@ member.
 | `bool StochasticHostGuideFast(StochasticHostSurface surface, bool farField)` | Whether this surface may take a cheaper guide term, passed on as `fast`. `farField`: asked for a pixel whose distant lights are summed into one, rather than one that walks every light. Without a cheaper term, return false. | G |
 | `bool StochasticHostEvaluateLightGuide(StochasticHostSurface surface, StochasticHostGuideContext context, StochasticHostLight light, bool fast, out float3 diffuse, out float3 specular, out float3 incident, out float3 toLight)` | As `StochasticHostEvaluateLight`, for the guide, and the light's `incident` light at the surface and unit direction `toLight`. An approximation is fine if it is deterministic, positive where the contribution is, and has its pixel-scale detail. `Frame::paired` needs the exact contribution. | G |
 | `void StochasticHostEvaluateDirectionalGuide(StochasticHostSurface surface, StochasticHostGuideContext context, float3 toLight, float radiance, bool fast, out float3 diffuse, out float3 specular)` | The same term for a white directional light of incident light `radiance` in each channel, from the unit direction `toLight`: many distant lights as one. | G |
-| `bool StochasticHostSurfaceComplex(uint2 pixel)` | **Optional**: only with `Options::surfaceClasses`. Whether class 2 takes the pixel. The pixel may be background. | G S |
-| `bool StochasticHostSurfaceWide(uint2 pixel)` | **Optional**: only with `Options::wideSurfaceClass`. Whether class 3 takes a complex pixel. | G S |
+| `uint StochasticHostSurfaceClass(uint2 pixel)` | **Optional**: only with `Options::surfaceClasses`. The pixel's class, from 1. The pixel may be background. | G S |
 | `StochasticHostSurface StochasticHostSurfaceWithNormal(StochasticHostSurface surface, float3 normal)` | **Optional**: only where a host compiles the guide with `STOCHASTIC_GUIDE_NORMAL` 1 and `STOCHASTIC_GUIDE_FAR_FIELD` 0. The surface with another unit normal. | G |
 
-The file sees `STOCHASTIC_SURFACE_CLASS` (1, 2 or 3; undefined without surface classes) and `STOCHASTIC_WIDE_SURFACE_CLASS` (defined to 1
-in selection with the wide class), and may compile a smaller surface by them.
+The file sees `STOCHASTIC_SURFACE_CLASS` (undefined without surface classes) and may compile a smaller surface by it.
 
 ### `stochastic_visibility.hlsli`
 
@@ -180,8 +179,8 @@ implementations of the three interfaces. The staged layout:
 - `<dir>/fallback/StochasticHost/`: the fallback host files.
 
 Every kernel is `cs_6_10` except the denoiser's. Pipeline state names are `Stochastic.<Kernel>.PSO`, so a host can override
-defines per kernel. With surface classes, the class 2 pipelines are `Stochastic.Guide.Complex.PSO` and
-`Stochastic.Select.Complex.PSO`.
+defines per kernel. With surface classes, class N's pipelines, from 2, are `Stochastic.Guide.ClassN.PSO` and
+`Stochastic.Select.ClassN.PSO`.
 
 `StochasticModuleBoundaryAudit` (ctest) fails if any file here includes a header other than the module's own, the module ABI
 (`ORGModuleServices/`) and the three host interfaces, or names a host resource.

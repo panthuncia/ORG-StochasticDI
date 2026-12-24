@@ -33,6 +33,21 @@ using detail::Resources;
 using MiscConstants = org::modules::record::MiscConstants;
 
 // What every pass of one extension shares.
+// A kernel's pipelines per surface class (Options::surfaceClasses): class N's is the N-1st.
+using SurfacePipelines = std::array<org::modules::ModulePipeline, STOCHASTIC_MAX_SURFACE_CLASSES>;
+
+// The classes a kernel's flags run (STOCHASTIC_FLAG_CLASSES_SHIFT): 1 without surface classes.
+uint32_t ActiveClasses(uint32_t flags) {
+    return std::max((flags >> STOCHASTIC_FLAG_CLASSES_SHIFT) & STOCHASTIC_FLAG_CLASSES_MASK, 1u);
+}
+
+// One dispatch over the whole grid per class that runs; each shades its own pixels.
+template <typename Constants>
+void DispatchSurfaceClasses(org::PassRecordContext& recording, const SurfacePipelines& pipelines, uint32_t classes, const Constants& constants,
+    uint32_t groupsX, uint32_t groupsY) {
+    for (uint32_t i = 0; i < classes; ++i) org::modules::record::DispatchCompute(recording, pipelines[i], constants, groupsX, groupsY);
+}
+
 struct Shared {
     Options options;
     org::modules::IModulePipelineService* pipelines = nullptr;
@@ -56,24 +71,33 @@ struct Shared {
         return pipelines->DeclarePipeline(desc);
     }
 
-    // A kernel that reads the host's surface: one pipeline, or with Options::surfaceClasses the simple class's (named `name`) and
-    // the complex class's (`name` with ".Complex" before ".PSO"); with Options::wideSurfaceClass also the wide class's (".Wide").
-    std::array<org::modules::ModulePipeline, 3> DeclareSurfaceKernel(const wchar_t* file, const wchar_t* entry, const std::string& name) const {
-        if (!options.surfaceClasses) return { Declare(file, entry, name), {}, {} };
+    // A kernel that reads the host's surface: one pipeline, or with Options::surfaceClasses one per class: class 1's is named
+    // `name`, class N's has ".ClassN" before ".PSO".
+    SurfacePipelines DeclareSurfaceKernel(const wchar_t* file, const wchar_t* entry, const std::string& name,
+        const std::vector<org::modules::PipelineShaderDefine>& extra = {}) const {
+        SurfacePipelines pipelines{};
+        const uint32_t classes = SurfaceClasses();
+        if (classes < 2u) {
+            pipelines[0] = Declare(file, entry, name);
+            return pipelines;
+        }
         const std::string stem = name.substr(0, name.size() - 4);
-        const bool wide = options.wideSurfaceClass;
-        const auto defines = [wide](const wchar_t* surfaceClass) {
-            std::vector<org::modules::PipelineShaderDefine> d{ { L"STOCHASTIC_SURFACE_CLASS", surfaceClass } };
-            if (wide) d.push_back({ L"STOCHASTIC_WIDE_SURFACE_CLASS", L"1" });
-            return d;
-        };
-        return { Declare(file, entry, name, defines(L"1")), Declare(file, entry, stem + ".Complex.PSO", defines(L"2")),
-            wide ? Declare(file, entry, stem + ".Wide.PSO", defines(L"3")) : org::modules::ModulePipeline{} };
+        for (uint32_t i = 1u; i <= classes; ++i) {
+            auto defines = extra;
+            defines.push_back({ L"STOCHASTIC_SURFACE_CLASS", std::to_wstring(i) });
+            pipelines[i - 1u] = Declare(file, entry, i == 1u ? name : stem + ".Class" + std::to_string(i) + ".PSO", std::move(defines));
+        }
+        return pipelines;
     }
 
-    // Whether the wide class runs this frame (STOCHASTIC_FLAG_WIDE_SURFACES).
-    bool WideSurfacesRun() const {
-        return options.surfaceClasses && options.wideSurfaceClass && options.wideSurfaceActive && options.wideSurfaceActive();
+    uint32_t SurfaceClasses() const { return std::min(options.surfaceClasses, STOCHASTIC_MAX_SURFACE_CLASSES); }
+
+    // The classes that run this frame, as the kernels' flags hold them (STOCHASTIC_FLAG_CLASSES_SHIFT).
+    uint32_t SurfaceClassFlags() const {
+        const uint32_t classes = SurfaceClasses();
+        if (classes < 2u) return 0u;
+        const uint32_t active = options.activeSurfaceClasses ? std::clamp(options.activeSurfaceClasses(), 1u, classes) : classes;
+        return active << STOCHASTIC_FLAG_CLASSES_SHIFT;
     }
 
     // Options::visibilityDefines, for the kernels that include the visibility implementation.
@@ -128,8 +152,8 @@ struct GuideFrame {
 };
 
 struct GuideBindings {
-    org::modules::ModulePipeline pipeline, complexPipeline; // complexPipeline: Options::surfaceClasses
-    org::modules::ModulePipeline widePipeline;              // Options::wideSurfaceClass
+    SurfacePipelines pipelines;       // per surface class; without classes, the first
+    bool simpleSurfaceGuides = false; // Options::simpleSurfaceGuides
     org::DeclaredViewToken frame, guide, signature;
 };
 
@@ -142,10 +166,10 @@ public:
 
     GuideBindings Declare(org::PassBuilder& builder) {
         GuideBindings bindings{};
-        const auto pipelines = m_shared->DeclareSurfaceKernel(L"stochasticGuide.hlsl", L"StochasticGuideCS", "Stochastic.Guide.PSO");
-        bindings.pipeline = pipelines[0];
-        bindings.complexPipeline = pipelines[1];
-        bindings.widePipeline = pipelines[2];
+        bindings.pipelines = m_shared->DeclareSurfaceKernel(L"stochasticGuide.hlsl", L"StochasticGuideCS", "Stochastic.Guide.PSO",
+            m_shared->options.simpleSurfaceGuides ? std::vector<org::modules::PipelineShaderDefine>{ { L"STOCHASTIC_SIMPLE_SURFACE_GUIDES", L"1" } }
+                                                  : std::vector<org::modules::PipelineShaderDefine>{});
+        bindings.simpleSurfaceGuides = m_shared->options.simpleSurfaceGuides;
         bindings.frame = builder.ConstantBuffer(m_shared->resources->frame).View();
         m_shared->DeclareHost(builder, true, true, false);
         builder.ShaderResource(org::Subresources(org::ResourceIdentifier{ in::LinearDepth }, org::Mip{ 0, 1 }));
@@ -154,9 +178,7 @@ public:
         // The light-mixture signature, written while Frame::mixtureConfidence is on; bound either way.
         bindings.signature = builder.UnorderedAccess(m_shared->resources->signature).View();
         builder.PreferQueue(org::QueueKind::Compute);
-        m_pipeline = bindings.pipeline;
-        m_complexPipeline = bindings.complexPipeline;
-        m_widePipeline = bindings.widePipeline;
+        m_pipelines = bindings.pipelines;
         return bindings;
     }
 
@@ -180,15 +202,15 @@ public:
                 // The paired ratio divides by its own unshadowed estimate X and multiplies by the guide, so it needs G = E[X]:
                 // the exact guide, which the shader then walks in every froxel.
                 if (frame->paired) values.flags |= STOCHASTIC_FLAG_PAIRED;
-                if (m_shared->WideSurfacesRun()) values.flags |= STOCHASTIC_FLAG_WIDE_SURFACES;
+                values.flags |= m_shared->SurfaceClassFlags();
             }
         }
         m_frame = values;
     }
     void Revision(std::vector<uint64_t>& out) const {
-        org::modules::AppendPipelineRevision(out, m_pipeline);
-        if (m_complexPipeline) org::modules::AppendPipelineRevision(out, m_complexPipeline);
-        if (m_widePipeline) org::modules::AppendPipelineRevision(out, m_widePipeline);
+        for (const auto& pipeline : m_pipelines) {
+            if (pipeline) org::modules::AppendPipelineRevision(out, pipeline);
+        }
         out.push_back((uint64_t(m_frame.width) << 32u) | m_frame.height);
         out.push_back(m_frame.flags);
     }
@@ -204,18 +226,16 @@ public:
         constants[STOCHASTIC_ROOT_SIGNATURE_UAV] = recording.Index(bindings.signature);
         const uint32_t groupsX = (frame.width + STOCHASTIC_TILE_SIZE - 1u) / STOCHASTIC_TILE_SIZE;
         const uint32_t groupsY = (frame.height + STOCHASTIC_TILE_SIZE - 1u) / STOCHASTIC_TILE_SIZE;
-        // With surface classes, each group is one dispatch's: they write disjoint pixels.
-        org::modules::record::DispatchCompute(recording, bindings.pipeline, constants, groupsX, groupsY);
-        if (bindings.complexPipeline) org::modules::record::DispatchCompute(recording, bindings.complexPipeline, constants, groupsX, groupsY);
-        if (bindings.widePipeline && (frame.flags & STOCHASTIC_FLAG_WIDE_SURFACES)) {
-            org::modules::record::DispatchCompute(recording, bindings.widePipeline, constants, groupsX, groupsY);
-        }
+        // With surface classes, each group is one dispatch's: they write disjoint pixels. With Options::simpleSurfaceGuides every
+        // group is the first's, except for the paired ratio's exact guide.
+        const bool firstOnly = bindings.simpleSurfaceGuides && (frame.flags & STOCHASTIC_FLAG_PAIRED) == 0u;
+        DispatchSurfaceClasses(recording, bindings.pipelines, firstOnly ? 1u : ActiveClasses(frame.flags), constants, groupsX, groupsY);
     }
 
 private:
     std::shared_ptr<const Shared> m_shared;
     bool m_uploadsFrame = false;
-    org::modules::ModulePipeline m_pipeline, m_complexPipeline, m_widePipeline;
+    SurfacePipelines m_pipelines;
     GuideFrame m_frame{};
 };
 
@@ -260,8 +280,7 @@ enum class SampleKernel : uint8_t { Reference, Select, Trace, Shade };
 
 struct SampleBindings {
     org::modules::ModulePipeline pipeline, argumentsPipeline, gradientPipeline;
-    org::modules::ModulePipeline complexPipeline; // selection's complex class (Options::surfaceClasses)
-    org::modules::ModulePipeline widePipeline;    // selection's wide class (Options::wideSurfaceClass)
+    SurfacePipelines surfacePipelines; // selection's, per surface class; `pipeline` is the first
     org::modules::ModuleCommandSignature signature;
     org::DeclaredViewToken frame, diffuse, specular, accumulationDiffuse, accumulationSpecular, guide;
     std::array<org::DeclaredViewToken, 2> visibleLists{}, surfaceHistory{};
@@ -297,10 +316,8 @@ public:
                 m_shared->VisibilityDefines());
             break;
         case SampleKernel::Select: {
-            const auto pipelines = m_shared->DeclareSurfaceKernel(L"stochasticSelect.hlsl", L"StochasticSelectCS", "Stochastic.Select.PSO");
-            bindings.pipeline = pipelines[0];
-            bindings.complexPipeline = pipelines[1];
-            bindings.widePipeline = pipelines[2];
+            bindings.surfacePipelines = m_shared->DeclareSurfaceKernel(L"stochasticSelect.hlsl", L"StochasticSelectCS", "Stochastic.Select.PSO");
+            bindings.pipeline = bindings.surfacePipelines[0];
             break;
         }
         case SampleKernel::Trace:
@@ -324,8 +341,9 @@ public:
         m_pipelines.Add(bindings.pipeline);
         if (bindings.argumentsPipeline) m_pipelines.Add(bindings.argumentsPipeline);
         if (bindings.gradientPipeline) m_pipelines.Add(bindings.gradientPipeline);
-        if (bindings.complexPipeline) m_pipelines.Add(bindings.complexPipeline);
-        if (bindings.widePipeline) m_pipelines.Add(bindings.widePipeline);
+        for (size_t i = 1; i < bindings.surfacePipelines.size(); ++i) {
+            if (bindings.surfacePipelines[i]) m_pipelines.Add(bindings.surfacePipelines[i]);
+        }
 
         bindings.frame = builder.ConstantBuffer(resources.frame).View();
         const bool traces = m_kernel == SampleKernel::Reference || m_kernel == SampleKernel::Trace;
@@ -477,14 +495,14 @@ public:
             }
             return;
         }
-        // One thread per sampled pixel: per pixel, or downsampled per 2x2 block. With surface classes, a second dispatch for the
-        // complex pixels; each pixel is one dispatch's (rays append in another order, which the trace does not depend on).
+        // One thread per sampled pixel: per pixel, or downsampled per 2x2 block. With surface classes, a dispatch per running class
+        // over all pixels; each pixel is one dispatch's (rays append in another order, which the trace does not depend on).
         const uint32_t groupsX = (sampledWidth + STOCHASTIC_TILE_SIZE - 1u) / STOCHASTIC_TILE_SIZE;
         const uint32_t groupsY = (sampledHeight + STOCHASTIC_TILE_SIZE - 1u) / STOCHASTIC_TILE_SIZE;
-        org::modules::record::DispatchCompute(recording, bindings.pipeline, constants, groupsX, groupsY);
-        if (bindings.complexPipeline) org::modules::record::DispatchCompute(recording, bindings.complexPipeline, constants, groupsX, groupsY);
-        if (bindings.widePipeline && (frame.flags & STOCHASTIC_FLAG_WIDE_SURFACES)) {
-            org::modules::record::DispatchCompute(recording, bindings.widePipeline, constants, groupsX, groupsY);
+        if (bindings.kernel == SampleKernel::Select) {
+            DispatchSurfaceClasses(recording, bindings.surfacePipelines, ActiveClasses(frame.flags), constants, groupsX, groupsY);
+        } else {
+            org::modules::record::DispatchCompute(recording, bindings.pipeline, constants, groupsX, groupsY);
         }
     }
 
@@ -532,7 +550,7 @@ private:
                     }
                 }
             }
-            if (m_shared->WideSurfacesRun()) run.flags |= STOCHASTIC_FLAG_WIDE_SURFACES;
+            run.flags |= m_shared->SurfaceClassFlags();
             if (frame.guiding) {
                 run.flags |= STOCHASTIC_FLAG_GUIDING;
                 if (staged ? ranBefore : m_state->lastGuidedFrame + 1u == frame.frameNumber) run.flags |= STOCHASTIC_FLAG_HISTORY_VALID;

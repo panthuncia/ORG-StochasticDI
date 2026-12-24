@@ -26,15 +26,10 @@ bool StochasticHostLoadSurface(uint2 pixel, float3 positionVS, float3 positionWS
     return true;
 }
 
-// There is one kind of surface, so with Options::surfaceClasses every pixel is the simple class's.
-bool StochasticHostSurfaceComplex(uint2 pixel)
+// There is one kind of surface, so with Options::surfaceClasses every pixel is of class 1.
+uint StochasticHostSurfaceClass(uint2 pixel)
 {
-    return false;
-}
-
-bool StochasticHostSurfaceWide(uint2 pixel)
-{
-    return false;
+    return 1u;
 }
 
 float3 StochasticHostSurfaceNormal(StochasticHostSurface surface)

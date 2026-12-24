@@ -454,7 +454,13 @@ void StochasticGuideCS(uint3 id : SV_DispatchThreadID, uint3 threadId : SV_Group
         gs_overflow = 0u;
     }
 #if defined(STOCHASTIC_SURFACE_CLASS)
-    gs_class[groupIndex >> 2u][groupIndex & 3u] = 1u << StochasticPixelSurfaceClass(inside, pixel, STOCHASTIC_FLAGS);
+#if defined(STOCHASTIC_SIMPLE_SURFACE_GUIDES)
+    // The simple class guides every pixel (Options::simpleSurfaceGuides), unless the paired ratio needs the exact guide.
+    const bool classes = (STOCHASTIC_FLAGS & STOCHASTIC_FLAG_PAIRED) != 0u;
+#else
+    const bool classes = true;
+#endif
+    gs_class[groupIndex >> 2u][groupIndex & 3u] = 1u << (classes ? StochasticPixelSurfaceClass(inside, pixel, STOCHASTIC_FLAGS) : 1u);
 #endif
     GroupMemoryBarrierWithGroupSync();
 #if defined(STOCHASTIC_SURFACE_CLASS)

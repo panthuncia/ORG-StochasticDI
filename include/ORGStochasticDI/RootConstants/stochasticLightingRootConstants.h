@@ -185,9 +185,11 @@ uint2 StochasticScreen()
 // Last frame's records were written (the estimator ran with gradients the frame before), so the trace may re-trace them and
 // shading may hold last frame's gradient.
 #define STOCHASTIC_FLAG_GRADIENT_VALID 512u
-// Selection's wide class runs this frame (Options::wideSurfaceClass and wideSurfaceActive): the complex permutation leaves the
-// pixels the host's surface calls wide to it.
-#define STOCHASTIC_FLAG_WIDE_SURFACES 1024u
+// Bits 10 to 12: how many surface classes run this frame (Options::activeSurfaceClasses); a pixel of a higher class is the last
+// one's. 0 without surface classes.
+#define STOCHASTIC_FLAG_CLASSES_SHIFT 10u
+#define STOCHASTIC_FLAG_CLASSES_MASK 7u
+#define STOCHASTIC_MAX_SURFACE_CLASSES 5u
 
 // The gradient buffer's cells (sampled pixels per side): 8, a selection tile (16x16 pixels at reduced resolution), or 4. Set
 // it on Stochastic.Select.PSO, Stochastic.TraceGradient.PSO, Stochastic.Shade.PSO and Stochastic.DenoiseTemporal.PSO together.

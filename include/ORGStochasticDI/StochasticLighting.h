@@ -91,17 +91,19 @@ struct Options {
     bool denoise = true;         // the guide and the denoiser (not with the reference or accumulation)
     uint32_t downsample = 2;     // 2: one sampled pixel per 2x2 block a frame; 1: every pixel. The reference is always 1.
     uint32_t samplesPerPixel = 2;  // at downsample 1, the most samples Frame::samplesPerPixel may ask for (it sizes buffers)
-    // The guide and selection run once per surface class: a permutation for the pixels the host's surface calls simple and one
-    // for the rest (STOCHASTIC_SURFACE_CLASS 1 and 2; the host implements StochasticHostSurfaceComplex, README.md). A cheap
-    // permutation then lights most pixels. The guide splits by 8x8 group (a group with a complex pixel takes the complex
-    // permutation), selection by pixel; the results are the single dispatch's.
-    bool surfaceClasses = false;
-    // With surfaceClasses: a third permutation (STOCHASTIC_SURFACE_CLASS 3) for the complex pixels the host's
-    // StochasticHostSurfaceWide calls wide, a surface larger than the complex permutation holds; that one then leaves them.
-    // Selection's surface is the estimate's and must hold every closure; the guide's only guides. wideSurfaceActive (render
-    // thread, per frame) says whether such pixels can exist; the third dispatch runs only then. Unset: never.
-    bool wideSurfaceClass = false;
-    std::function<bool()> wideSurfaceActive;
+    // The guide and selection run once per surface class: permutations with STOCHASTIC_SURFACE_CLASS 1 to surfaceClasses (at most
+    // STOCHASTIC_MAX_SURFACE_CLASSES), each for the pixels whose class the host's StochasticHostSurfaceClass gives (README.md), so
+    // the host can compile a cheap surface for most pixels and larger ones for the rest. The guide splits by 8x8 group (a group
+    // is its highest class's), selection by pixel. Selection's surface is the estimate's, so a class's must hold every pixel
+    // given it; the guide's only guides. Below 2: one dispatch, no classes.
+    uint32_t surfaceClasses = 0;
+    // Render thread, per frame: how many of the classes run, at least 1. The pixels of the others are the last running class's,
+    // whose surface then stands in for theirs. Unset: all.
+    std::function<uint32_t()> activeSurfaceClasses;
+    // With surfaceClasses: the simple permutation guides every pixel, of whatever class, from what the host's simple
+    // class loads there (a one-lobe stand-in, say). The guide only guides, so this changes the noise and not the mean. While
+    // Frame::paired is on, which needs the exact guide, the guide runs per class as selection does.
+    bool simpleSurfaceGuides = false;
 
     // What the host's interface implementations read, declared on every pass that calls them. The host's HLSL and these change
     // together, which keeps "every name a shader reads is declared". declareSurface: stochastic.surface, on the guide,
