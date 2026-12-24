@@ -52,7 +52,7 @@ before `include/stochasticCommon.hlsli`. [Host functions](#host-functions) lists
 `BasicRenderer/shaders/host/stochastic/stochastic_*.hlsli` (its canonical surface and OpenPBR light loop, its `LightInfo` table and light grid,
 CLod's ray tracing scene), are a worked example.
 
-With `Options::surfaceClasses` (2 to 5), the guide and selection compile once per class, with `STOCHASTIC_SURFACE_CLASS` 1 up,
+With `Options::surfaceClasses` (2 to 6), the guide and selection compile once per class, with `STOCHASTIC_SURFACE_CLASS` 1 up,
 and dispatch each. The surface interface then also implements `uint StochasticHostSurfaceClass(uint2 pixel)`, which gives each
 pixel's class; the guide splits by 8x8 group (a group is its highest class's), selection by pixel. So the host can compile a cheap
 surface for most pixels and larger ones for the rest, with the results of one dispatch. `Options::activeSurfaceClasses` says, per

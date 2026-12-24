@@ -189,7 +189,7 @@ uint2 StochasticScreen()
 // one's. 0 without surface classes.
 #define STOCHASTIC_FLAG_CLASSES_SHIFT 10u
 #define STOCHASTIC_FLAG_CLASSES_MASK 7u
-#define STOCHASTIC_MAX_SURFACE_CLASSES 5u
+#define STOCHASTIC_MAX_SURFACE_CLASSES 6u
 
 // The gradient buffer's cells (sampled pixels per side): 8, a selection tile (16x16 pixels at reduced resolution), or 4. Set
 // it on Stochastic.Select.PSO, Stochastic.TraceGradient.PSO, Stochastic.Shade.PSO and Stochastic.DenoiseTemporal.PSO together.
