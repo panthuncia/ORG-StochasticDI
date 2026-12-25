@@ -48,6 +48,16 @@
 #ifndef STOCHASTIC_SORTED_SETS
 #define STOCHASTIC_SORTED_SETS 1
 #endif
+// 1: the surface is loaded again for the chosen lights. The candidate loops read only the host's compact proxy, and a surface
+// kept through them holds its registers there: the simple class (1) goes from 140 registers to 109, a warp more. The larger classes'
+// peak is the chosen lights' evaluation, so the second load is only a cost there. 0: loaded once.
+#ifndef STOCHASTIC_RELOAD_SURFACE
+#if defined(STOCHASTIC_SURFACE_CLASS) && STOCHASTIC_SURFACE_CLASS == 1
+#define STOCHASTIC_RELOAD_SURFACE 1
+#else
+#define STOCHASTIC_RELOAD_SURFACE 0
+#endif
+#endif
 // Reprojection holds when last frame's surface there was this close in view depth (relative) and normal.
 #define STOCHASTIC_REPROJECTION_DEPTH_TOLERANCE 0.1f
 #define STOCHASTIC_REPROJECTION_NORMAL_COSINE 0.7f
@@ -549,6 +559,9 @@ void StochasticSelectCS(uint3 id : SV_DispatchThreadID, uint3 groupId : SV_Group
         RWStructuredBuffer<uint> rayCounter = ResourceDescriptorHeap[STOCHASTIC_RAY_COUNTER_UAV];
         RWStructuredBuffer<uint3> rays = ResourceDescriptorHeap[STOCHASTIC_RAYS_UAV];
         const uint slotBase = (id.y * blocks.x + id.x) * sampleCount;
+#if STOCHASTIC_RELOAD_SURFACE
+        StochasticLoadSurface(pixel, surface);
+#endif
         // A loop: the light's evaluation is most of this kernel, and unrolled it is compiled once per sample (D177).
         [loop]
         for (uint k = 0; k < STOCHASTIC_MAX_SAMPLE_COUNT; ++k)
@@ -582,13 +595,16 @@ void StochasticSelectCS(uint3 id : SV_DispatchThreadID, uint3 groupId : SV_Group
                 float2 u = StochasticRngNext2(rng);
                 uint quadrant = 0u;
                 scale *= StochasticSampleQuadrant(sampleLight[k] >> 20u, u, quadrant);
-                const StochasticHostLight light = StochasticLoadLight(lightIndex);
+                StochasticHostLight light = StochasticLoadLight(lightIndex);
                 float3 contributionDiffuse, contributionSpecular;
                 StochasticEvaluateLightUnshadowed(light, surface, contributionDiffuse, contributionSpecular);
                 const float3 sampleDiffuse = contributionDiffuse * scale;
                 const float3 sampleSpecular = contributionSpecular * scale;
                 if (any(sampleDiffuse + sampleSpecular > 0.0f))
                 {
+                    // Loaded again for the ray (a contribution is never negative; the compiler can't tell, so it can't reuse the first
+                    // load): the light is 16 values, held otherwise through the evaluation, where registers peak.
+                    light = StochasticLoadLight(lightIndex + (contributionDiffuse.x < 0.0f ? 1u : 0u));
                     traced = StochasticHostLightCastsShadow(light) && StochasticLightShadowRay(light, surface, u, ray);
                     if (gradientRecorder && traced)
                     {
