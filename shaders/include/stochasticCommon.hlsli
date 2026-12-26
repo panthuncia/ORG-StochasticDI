@@ -165,19 +165,26 @@ void StochasticBuildOrthonormalBasis(float3 direction, out float3 tangent, out f
     bitangent = float3(b, signZ + direction.y * direction.y * a, -direction.y);
 }
 
-// A direction drawn uniformly from the cone of halfAngleRadians around axis, from two uniform numbers in [0, 1).
-float3 StochasticSampleConeDirection(float3 axis, float halfAngleRadians, float2 u)
+// A direction drawn uniformly from the cone around axis whose half angle has 1 - cos = coneOneMinusCos, from two uniform
+// numbers in [0, 1).
+float3 StochasticSampleConeCap(float3 axis, float coneOneMinusCos, float2 u)
 {
-    // 1 - cos(theta) through the half-angle identity. Directly, a sun-sized cone would lose most of its precision to the
-    // distance between 1 and cos(theta).
-    const float sinHalf = sin(0.5f * halfAngleRadians);
-    const float oneMinusCos = u.x * 2.0f * sinHalf * sinHalf;
+    const float oneMinusCos = u.x * coneOneMinusCos;
     const float sinTheta = sqrt(oneMinusCos * (2.0f - oneMinusCos));
     const float phi = 2.0f * STOCHASTIC_PI * u.y;
     float3 tangent;
     float3 bitangent;
     StochasticBuildOrthonormalBasis(axis, tangent, bitangent);
     return normalize(axis * (1.0f - oneMinusCos) + (tangent * cos(phi) + bitangent * sin(phi)) * sinTheta);
+}
+
+// The same from the half angle.
+float3 StochasticSampleConeDirection(float3 axis, float halfAngleRadians, float2 u)
+{
+    // 1 - cos(theta) through the half-angle identity. Directly, a sun-sized cone would lose most of its precision to the
+    // distance between 1 and cos(theta).
+    const float sinHalf = sin(0.5f * halfAngleRadians);
+    return StochasticSampleConeCap(axis, 2.0f * sinHalf * sinHalf, u);
 }
 
 float StochasticLightSphereRadius(StochasticLightShape shape)
@@ -212,7 +219,11 @@ bool StochasticLightShadowRayFrom(StochasticLightShape shape, float3 origin, flo
     }
     const float distance = sqrt(distanceSquared);
     const float3 axis = toCenter / distance;
-    ray.Direction = StochasticSampleConeDirection(axis, asin(saturate(radius / distance)), u);
+    // 1 - cos of the cone from its sine. asin is only accurate to an absolute error, which widens the cone of a small or
+    // distant light by several percent.
+    const float sinCone = saturate(radius / distance);
+    const float coneOneMinusCos = sinCone * sinCone / (1.0f + sqrt(1.0f - sinCone * sinCone));
+    ray.Direction = StochasticSampleConeCap(axis, coneOneMinusCos, u);
     // Where the ray meets the sphere's near side. A grazing direction can just miss it by rounding; it ends at the closest
     // approach instead.
     const float along = dot(ray.Direction, toCenter);
