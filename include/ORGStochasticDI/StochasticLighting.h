@@ -51,6 +51,8 @@ struct Frame {
     // The host's staged-recording run (a recording made ahead for a new graph's run stagedRun, whose history is valid from its
     // second run on); UINT32_MAX in a frame.
     uint32_t stagedRun = UINT32_MAX;
+    // The camera cut to another place: last frame's history is not used.
+    bool historyLost = false;
 
     // Per frame. Off by default where the host has no opinion.
     bool guiding = true;              // guide selection by last frame's per-tile visible lights

@@ -259,7 +259,9 @@ struct SampleFrame {
 
 // Whether passes that last ran at frame number `last` (UINT64_MAX: never, which frame 0 must not take for the frame before it)
 // ran the frame before `frame`.
-bool RanFrameBefore(uint64_t last, const Frame& frame) { return last != UINT64_MAX && last + 1u == frame.frameNumber; }
+bool RanFrameBefore(uint64_t last, const Frame& frame) {
+    return !frame.historyLost && last != UINT64_MAX && last + 1u == frame.frameNumber;
+}
 
 // What a running average depends on, and how many frames it holds. The estimator's three passes share one, so they agree on
 // each frame's flags.
