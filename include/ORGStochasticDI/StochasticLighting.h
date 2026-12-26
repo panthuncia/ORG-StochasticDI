@@ -103,7 +103,8 @@ struct Options {
     // whose surface then stands in for theirs. Unset: all.
     std::function<uint32_t()> activeSurfaceClasses;
     // With surfaceClasses: the simple permutation guides every pixel, of whatever class, from what the host's simple
-    // class loads there (a one-lobe stand-in, say). The guide only guides, so this changes the noise and not the mean. While
+    // class loads there (a one-lobe stand-in, say). It changes the noise and not the mean, provided the stand-in's guide is
+    // positive wherever the pixel's light is (a lobe whose guide is 0 is written as 0). While
     // Frame::paired is on, which needs the exact guide, the guide runs per class as selection does.
     bool simpleSurfaceGuides = false;
 

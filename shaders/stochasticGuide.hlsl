@@ -227,7 +227,8 @@ void StochasticGuideSum(StochasticSurface surface, StochasticHostGuideContext co
 #ifndef STOCHASTIC_GUIDE_SMALL_FROXEL
 #define STOCHASTIC_GUIDE_SMALL_FROXEL 32u
 #endif
-// A slot is a froxel and a depth bin (STOCHASTIC_GUIDE_DEPTH_BINS per doubling of depth, about 15% each), so a group spanning a
+// A slot is a froxel, a depth bin (STOCHASTIC_GUIDE_DEPTH_BINS per doubling of depth, about 15% each) and whether its pixels transmit
+// light from behind (StochasticHostSurfaceTransmits: such a slot has no horizon, and shares nothing with opaque pixels), so a group spanning a
 // leaf and the ground behind it (one froxel: a slice is about 50% deep) gets a box per layer, not one box metres deep whose
 // near radius would hold every light. A pixel whose slot does not fit joins its froxel's first slot (the box grows), or walks
 // its lights alone if its froxel has none.
@@ -285,7 +286,7 @@ struct GuideSlot
     bool share; // The share test applies (STOCHASTIC_GUIDE_SHARE_MAX_LIGHTS).
     float3 center;
     float radius;
-    float3 normal; // The mean shading normal, unit length (or 0).
+    float3 normal; // The mean shading normal, unit length (or 0: no horizon, as in a slot of transmitting pixels).
     float total; // The point and spot lights' summed incident radiance at the centre.
 };
 
@@ -483,6 +484,7 @@ void StochasticGuideCS(uint3 id : SV_DispatchThreadID, uint3 threadId : SV_Group
     const bool active = inside && StochasticLoadSurface(pixel, surface);
     StochasticCandidates lightRange = (StochasticCandidates)0;
     uint slot = GUIDE_EMPTY;
+    bool transmits = false;
     if (active)
     {
         lightRange = StochasticLoadCandidates(pixel, surface);
@@ -491,10 +493,11 @@ void StochasticGuideCS(uint3 id : SV_DispatchThreadID, uint3 threadId : SV_Group
         if (lightRange.count > STOCHASTIC_GUIDE_SMALL_FROXEL && lightRange.count <= GUIDE_MAX_SLOT_LIGHTS
             && (STOCHASTIC_FLAGS & STOCHASTIC_FLAG_PAIRED) == 0u)
         {
-            // This pixel's slot among the group's (a lock-free set of up to GUIDE_SLOTS keys: froxel, depth bin).
+            // This pixel's slot among the group's (a lock-free set of up to GUIDE_SLOTS keys: froxel, transmits, depth bin).
             const uint cell = lightRange.key;
             const uint bin = uint(int(floor(log2(max(-surface.viewZ, 1e-4f)) * STOCHASTIC_GUIDE_DEPTH_BINS))) & 63u;
-            const uint key = (cell << 6u) | bin;
+            transmits = StochasticHostSurfaceTransmits(surface.host);
+            const uint key = (cell << 7u) | (transmits ? 64u : 0u) | bin;
             [unroll]
             for (uint k = 0; k < GUIDE_SLOTS; ++k)
             {
@@ -525,7 +528,7 @@ void StochasticGuideCS(uint3 id : SV_DispatchThreadID, uint3 threadId : SV_Group
     // Each slot's box and normal sum, reduced per wave first (one atomic per wave and slot instead of one per pixel).
     {
         bool pending = slot != GUIDE_EMPTY;
-        const int3 normal = int3(round(surface.normal * GUIDE_NORMAL_SCALE));
+        const int3 normal = transmits ? 0 : int3(round(surface.normal * GUIDE_NORMAL_SCALE));
         [loop]
         while (WaveActiveAnyTrue(pending))
         {

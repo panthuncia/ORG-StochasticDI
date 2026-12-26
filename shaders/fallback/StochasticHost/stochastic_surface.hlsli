@@ -81,6 +81,12 @@ StochasticHostGuideContext StochasticHostMakeGuideContext(StochasticHostSurface 
     return (StochasticHostGuideContext)0;
 }
 
+// Nothing here lets light through.
+bool StochasticHostSurfaceTransmits(StochasticHostSurface surface)
+{
+    return false;
+}
+
 bool StochasticHostGuideFast(StochasticHostSurface surface, bool farField)
 {
     return false;

@@ -69,16 +69,21 @@ float2 StochasticRngNext2(inout StochasticRng rng)
     return float2(x, StochasticRngNext(rng));
 }
 
-// One number per pixel, frame and dimension: a hashed per-pixel offset advanced by the golden ratio each frame (an R1 Weyl
-// sequence). Every pixel's sequence is equidistributed over time, so an estimator driven by it stays unbiased per pixel,
-// and it is low-discrepancy in time, which the temporal accumulation likes; in space it is white. It stands in for
+// One number per pixel, frame and dimension (0 to 3): a hashed per-pixel offset advanced each frame by the dimension's own irrational
+// step (a Weyl sequence). Every pixel's sequence is equidistributed over time, and so is any pair of its dimensions: with one step
+// for all, two dimensions would keep a fixed distance, and a choice made with one would limit what the other can pick. So an
+// estimator driven by it stays unbiased per pixel, and it is low-discrepancy in time, which the temporal accumulation likes; in
+// space it is white. It stands in for
 // spatiotemporal blue noise (STBN) textures. (Interleaved gradient noise with a per-frame shift was tried first: its 64-frame
 // cycle is not equidistributed at a fixed pixel, and each pixel converged to a biased value.) The sum is a 32-bit fixed-point
 // fraction, which wraps exactly: in floats it would lose the offset's bits as the frame number grows.
+// The steps, as 32-bit fractions: (sqrt(5) - 1) / 2, (sqrt(13) - 3) / 2, sqrt(10) / 2 - 1, (sqrt(21) - 3) / 2. Quadratic irrationals
+// (no long gaps in any one), and with 1 linearly independent over the rationals (no fixed relation between any two).
+static const uint STOCHASTIC_SEQUENCE_STEPS[4] = { 0x9E3779B9u, 0x4D82B447u, 0x94C583ADu, 0xCA91D723u };
 float StochasticTemporalSequence(uint2 pixel, uint frame, uint dimension)
 {
     const uint offset = StochasticHash(pixel.x ^ StochasticHash(pixel.y ^ StochasticHash(dimension * 0x632BE5ABu)));
-    return float((offset + frame * 0x9E3779B9u) >> 8u) * (1.0f / 16777216.0f);
+    return float((offset + frame * STOCHASTIC_SEQUENCE_STEPS[dimension & 3u]) >> 8u) * (1.0f / 16777216.0f);
 }
 
 // ---- The named inputs (stochastic::in, StochasticLighting.h).

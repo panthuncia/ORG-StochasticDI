@@ -61,7 +61,8 @@ running one's. Selection's surface is the estimate's, so a class's surface must 
 with `STOCHASTIC_SURFACE_GUIDES` defined, the host may compile a smaller one.
 
 With `Options::simpleSurfaceGuides`, class 1's guide takes every pixel, and the host's class 1 surface must load something
-sensible for a complex pixel too. The guide's value then changes only the noise. The paired ratio (`Frame::paired`) needs the
+sensible for a complex pixel too. Its guide must still be positive wherever the pixel's light is (light transmitted from behind
+included): a lobe whose guide is 0 is written as 0. The guide's value then changes only the noise. The paired ratio (`Frame::paired`) needs the
 exact guide, so while it is on the guide runs per class.
 
 The shading convention is Unreal's MegaLights. A light's contribution is its unshadowed contribution times the visibility of one
@@ -70,7 +71,7 @@ unoccluded surface matches the host's unshadowed light exactly.
 
 ## Host functions
 
-What the host's three files must define: 3 types, 24 functions and 1 macro, all of them called by name from the module's kernels.
+What the host's three files must define: 3 types, 25 functions and 1 macro, all of them called by name from the module's kernels.
 Each file is included after the module's own definitions, so it can use `StochasticLightShape`, `StochasticCandidates`,
 `StochasticLuminance`, the `StochasticLoad*` input readers and `STOCHASTIC_PI`.
 
@@ -123,6 +124,7 @@ member.
 | `bool StochasticHostLightImportance(StochasticHostSurface surface, StochasticHostLight light, out float value)` | A cheap stand-in for the luminance of that contribution, in the same units. False (or 0) where it cannot contribute. It decides only how often a light is drawn, so a poor one costs noise, but it must be positive wherever the contribution is: a light at 0 is never drawn and its light is lost. | S, for every candidate |
 | `StochasticHostGuideContext StochasticHostMakeGuideContext(StochasticHostSurface surface)` | The pixel's context for the two functions below. | G, once a pixel |
 | `bool StochasticHostGuideFast(StochasticHostSurface surface, bool farField)` | Whether this surface may take a cheaper guide term, passed on as `fast`. `farField`: asked for a pixel whose distant lights are summed into one, rather than one that walks every light. Without a cheaper term, return false. | G |
+| `bool StochasticHostSurfaceTransmits(StochasticHostSurface surface)` | Whether light from behind the surface can reach the viewer. The far field then keeps the lights below the surface's horizon. Without transmission, return false. | G, in froxels of many lights |
 | `bool StochasticHostEvaluateLightGuide(StochasticHostSurface surface, StochasticHostGuideContext context, StochasticHostLight light, bool fast, out float3 diffuse, out float3 specular, out float3 incident, out float3 toLight)` | As `StochasticHostEvaluateLight`, for the guide, and the light's `incident` light at the surface and unit direction `toLight`. An approximation is fine if it is deterministic, positive where the contribution is, and has its pixel-scale detail. `Frame::paired` needs the exact contribution. | G |
 | `void StochasticHostEvaluateDirectionalGuide(StochasticHostSurface surface, StochasticHostGuideContext context, float3 toLight, float radiance, bool fast, out float3 diffuse, out float3 specular)` | The same term for a white directional light of incident light `radiance` in each channel, from the unit direction `toLight`: many distant lights as one. | G |
 | `uint StochasticHostSurfaceClass(uint2 pixel)` | **Optional**: only with `Options::surfaceClasses`. The pixel's class, from 1. The pixel may be background. | G S |
