@@ -178,7 +178,9 @@ implementations of the three interfaces. The staged layout:
 - `<dir>/RootConstants/`: `stochasticLightingRootConstants.h`, shared with the C++.
 - `<dir>/fallback/StochasticHost/`: the fallback host files.
 
-Every kernel is `cs_6_10` except the denoiser's. Pipeline state names are `Stochastic.<Kernel>.PSO`, so a host can override
+Every kernel is `cs_6_10` except the denoiser's. Waves of any size give a correct image, and 16 lanes or more are what the
+kernels are made for: with fewer the guide evaluates every light of a froxel per pixel, without its far field, and with 4 the
+visible lists miss some lights, which adds noise. Pipeline state names are `Stochastic.<Kernel>.PSO`, so a host can override
 defines per kernel. With surface classes, class N's pipelines, from 2, are `Stochastic.Guide.ClassN.PSO` and
 `Stochastic.Select.ClassN.PSO`.
 

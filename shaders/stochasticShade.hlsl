@@ -128,7 +128,8 @@ void StochasticShadeCS(uint3 id : SV_DispatchThreadID, uint3 groupId : SV_GroupI
     // ---- This tile's visible list for next frame: the sorted unique lights its rays reached, each with the union of the
     // quadrants reached; when more than STOCHASTIC_VISIBLE_LIST_CAPACITY, the ones whose samples' estimates sum highest.
     // Each wave first takes its own lanes' keys in order (one WaveActiveMin per unique light, no group barriers), then
-    // the first wave merges the waves' sorted runs.
+    // the first wave merges the waves' sorted runs, one per lane: with waves of 4 lanes it sees only the first 4 of the 16 runs,
+    // so the list misses lights (more noise, no bias: the hidden draw covers what is not listed).
     float debugTileLights = -1.0f; // STOCHASTIC_DEBUG_PROBE 5: this tile's unique visible lights before the capacity cut.
     if (guiding)
     {

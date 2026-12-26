@@ -1076,6 +1076,11 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
             {
                 continue;
             }
+            const float4 storedDiffuse = previousHistoryDiffuse[coordinate];
+            if (storedDiffuse.a <= 0.0f)
+            {
+                continue; // A surface no sample has landed on yet: it holds zeros, for both signals, not black light.
+            }
             const float weight = (offset.x ? fraction.x : 1.0f - fraction.x) * (offset.y ? fraction.y : 1.0f - fraction.y);
 #if DENOISE_DEBUG_VIEW == 6
             {
@@ -1088,7 +1093,7 @@ void StochasticDenoiseTemporalCS(uint3 id : SV_DispatchThreadID, uint3 groupId :
             }
 #endif
             weightSum += weight;
-            diffuseSum += previousHistoryDiffuse[coordinate] * weight;
+            diffuseSum += storedDiffuse * weight;
             specularSum += previousHistorySpecular[coordinate] * weight;
             momentsSum += previousHistoryMoments[coordinate] * weight;
 #if DENOISE_NORMALIZE_TEMPORAL_WEIGHTS

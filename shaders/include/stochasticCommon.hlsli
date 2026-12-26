@@ -73,12 +73,12 @@ float2 StochasticRngNext2(inout StochasticRng rng)
 // sequence). Every pixel's sequence is equidistributed over time, so an estimator driven by it stays unbiased per pixel,
 // and it is low-discrepancy in time, which the temporal accumulation likes; in space it is white. It stands in for
 // spatiotemporal blue noise (STBN) textures. (Interleaved gradient noise with a per-frame shift was tried first: its 64-frame
-// cycle is not equidistributed at a fixed pixel, and each pixel converged to a biased value.)
+// cycle is not equidistributed at a fixed pixel, and each pixel converged to a biased value.) The sum is a 32-bit fixed-point
+// fraction, which wraps exactly: in floats it would lose the offset's bits as the frame number grows.
 float StochasticTemporalSequence(uint2 pixel, uint frame, uint dimension)
 {
-    const float offset = float(StochasticHash(pixel.x ^ StochasticHash(pixel.y ^ StochasticHash(dimension * 0x632BE5ABu))) >> 8u)
-        * (1.0f / 16777216.0f);
-    return frac(offset + float(frame & 0xFFFFFu) * 0.61803398875f);
+    const uint offset = StochasticHash(pixel.x ^ StochasticHash(pixel.y ^ StochasticHash(dimension * 0x632BE5ABu)));
+    return float((offset + frame * 0x9E3779B9u) >> 8u) * (1.0f / 16777216.0f);
 }
 
 // ---- The named inputs (stochastic::in, StochasticLighting.h).

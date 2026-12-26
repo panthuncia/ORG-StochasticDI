@@ -238,7 +238,7 @@ void StochasticGuideSum(StochasticSurface surface, StochasticHostGuideContext co
 #define GUIDE_MASK_WORDS 32u // A slot's exact lights as a bitmask over its run: froxels of up to 1024 lights.
 #define GUIDE_MAX_SLOT_LIGHTS (GUIDE_MASK_WORDS * 32u)
 #define GUIDE_EMPTY 0xFFFFFFFFu
-#define GUIDE_MAX_WAVES 4u // 64 threads in waves of 16 or more.
+#define GUIDE_MAX_WAVES 4u // 64 threads in waves of 16 or more. In smaller ones the group walks its lights alone (gs_overflow).
 // G (3), its Jacobian (symmetric: xx yy zz, xy xz yz), and the signature's 8 buckets (incident radiance).
 #define GUIDE_FAR_TERMS 17u
 #define GUIDE_NORMAL_SCALE 32767.0f
@@ -254,7 +254,7 @@ groupshared float gs_total[GUIDE_MAX_WAVES * GUIDE_SLOTS];
 groupshared float4 gs_slotCenter[GUIDE_SLOTS];
 groupshared float4 gs_slotNormal4[GUIDE_SLOTS];
 groupshared uint gs_waveCounter;
-groupshared uint gs_overflow; // More distinct slot keys than slots: every pixel of the group walks its lights alone.
+groupshared uint gs_overflow; // More distinct slot keys than slots, or more waves than GUIDE_MAX_WAVES: every pixel of the group walks its lights alone.
 // The low-resolution signature (STOCHASTIC_SIGNATURE_LOWRES): each 4x4 block's summed shares (two buckets' bytes per word,
 // 16 bits each: at most 16 * 255) and its lit pixels.
 groupshared uint gs_blockShares[4u * 4u];
@@ -557,6 +557,10 @@ void StochasticGuideCS(uint3 id : SV_DispatchThreadID, uint3 threadId : SV_Group
     if (WaveIsFirstLane())
     {
         InterlockedAdd(gs_waveCounter, 1u, waveSlot);
+        if (waveSlot >= GUIDE_MAX_WAVES)
+        {
+            InterlockedOr(gs_overflow, 1u);
+        }
     }
     waveSlot = min(WaveReadLaneFirst(waveSlot), GUIDE_MAX_WAVES - 1u);
     GroupMemoryBarrierWithGroupSync();

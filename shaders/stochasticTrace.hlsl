@@ -5,6 +5,7 @@
 #define STOCHASTIC_USES_VISIBILITY 1
 #include "StochasticShaders/include/stochasticCommon.hlsli"
 #include "StochasticShaders/include/stochasticSplit.hlsli"
+#include "ORGModuleServices/Modules/orgDispatch.hlsli"
 
 // The trace's indirect arguments from the rays selection appended, and the count the trace reads. The counter itself is
 // cleared by an upload before selection runs.
@@ -15,9 +16,10 @@ void StochasticTraceArgsCS()
     RWStructuredBuffer<uint> arguments = ResourceDescriptorHeap[STOCHASTIC_RAY_ARGS_UAV];
     const uint count = min(rayCounter[0], STOCHASTIC_RAY_CAPACITY);
     rayCounter[1] = count;
-    arguments[0] = (count + STOCHASTIC_TRACE_GROUP_SIZE - 1u) / STOCHASTIC_TRACE_GROUP_SIZE;
-    arguments[1] = 1u;
-    arguments[2] = 1u;
+    const uint3 groups = OrgDispatchGroups((count + STOCHASTIC_TRACE_GROUP_SIZE - 1u) / STOCHASTIC_TRACE_GROUP_SIZE);
+    arguments[0] = groups.x;
+    arguments[1] = groups.y;
+    arguments[2] = groups.z;
 }
 
 // Visibility gradients (STOCHASTIC_FLAG_GRADIENT; stochasticLightingRootConstants.h, docs/stochastic_lighting.md "Visibility
@@ -91,12 +93,13 @@ void StochasticTraceGradientCS(uint3 id : SV_DispatchThreadID)
 void StochasticTraceCS(uint3 id : SV_DispatchThreadID)
 {
     RWStructuredBuffer<uint> rayCounter = ResourceDescriptorHeap[STOCHASTIC_RAY_COUNTER_UAV];
-    if (id.x >= rayCounter[1])
+    const uint rayIndex = OrgDispatchLinearThread(id.xy, STOCHASTIC_TRACE_GROUP_SIZE);
+    if (rayIndex >= rayCounter[1])
     {
         return;
     }
     RWStructuredBuffer<uint3> rays = ResourceDescriptorHeap[STOCHASTIC_RAYS_UAV];
-    const uint3 entry = rays[id.x];
+    const uint3 entry = rays[rayIndex];
     const uint2 pixel = StochasticRayPixel(entry.x);
     const uint slot = StochasticRaySlot(entry.x);
 

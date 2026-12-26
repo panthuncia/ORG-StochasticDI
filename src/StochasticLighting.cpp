@@ -257,6 +257,10 @@ struct SampleFrame {
     bool operator==(const SampleFrame&) const = default;
 };
 
+// Whether passes that last ran at frame number `last` (UINT64_MAX: never, which frame 0 must not take for the frame before it)
+// ran the frame before `frame`.
+bool RanFrameBefore(uint64_t last, const Frame& frame) { return last != UINT64_MAX && last + 1u == frame.frameNumber; }
+
 // What a running average depends on, and how many frames it holds. The estimator's three passes share one, so they agree on
 // each frame's flags.
 struct SampleState {
@@ -545,7 +549,7 @@ private:
                     // Visibility gradients: last frame's records are these passes' only if they kept them the frame before.
                     if (resources.gradient && frame.visibilityGradient) {
                         run.flags |= STOCHASTIC_FLAG_GRADIENT;
-                        if (staged ? ranBefore : m_state->lastGradientFrame + 1u == frame.frameNumber) run.flags |= STOCHASTIC_FLAG_GRADIENT_VALID;
+                        if (staged ? ranBefore : RanFrameBefore(m_state->lastGradientFrame, frame)) run.flags |= STOCHASTIC_FLAG_GRADIENT_VALID;
                         if (!staged) m_state->lastGradientFrame = frame.frameNumber;
                     }
                 }
@@ -553,7 +557,7 @@ private:
             run.flags |= m_shared->SurfaceClassFlags();
             if (frame.guiding) {
                 run.flags |= STOCHASTIC_FLAG_GUIDING;
-                if (staged ? ranBefore : m_state->lastGuidedFrame + 1u == frame.frameNumber) run.flags |= STOCHASTIC_FLAG_HISTORY_VALID;
+                if (staged ? ranBefore : RanFrameBefore(m_state->lastGuidedFrame, frame)) run.flags |= STOCHASTIC_FLAG_HISTORY_VALID;
                 if (!staged) m_state->lastGuidedFrame = frame.frameNumber;
             }
         }
@@ -752,7 +756,7 @@ private:
             return run;
         }
         std::scoped_lock lock(m_state.mutex);
-        if (m_state.lastFrame + 1u == frame.frameNumber && m_state.lastNormalize == normalize && m_state.lastPaired == paired
+        if (RanFrameBefore(m_state.lastFrame, frame) && m_state.lastNormalize == normalize && m_state.lastPaired == paired
             && m_state.lastMixture == mixture && m_state.lastGradient == gradient) {
             run.flags |= STOCHASTIC_FLAG_HISTORY_VALID;
         }
